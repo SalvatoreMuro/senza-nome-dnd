@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10141e">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://tqjuvkcwgspakfjyqvlp.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Catalogo del Collezionista · I Senza Nome</title>
+<link rel="icon" type="image/png" href="media/tutti.png">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<div id="app">
+<header class="mast">
+ <div class="mural"></div>
+ <div class="identity"><img data-pic="tutti" alt="" class="seal" draggable="false">
+  <div><div class="kicker">I Senza Nome <i></i> Valthes</div><h1>Catalogo del Collezionista</h1></div>
+ </div>
+ <div class="actions">
+  <button class="status" id="status" data-act="refresh" title="Aggiorna liste" aria-label="Aggiorna liste"></button>
+  <button class="btn iconbtn" data-act="help" aria-label="Come funziona" title="Come funziona"><i data-icon="help"></i></button>
+  <button class="btn iconbtn" id="shareBtn" data-act="share" aria-label="Esporta e importa" title="Esporta e importa" hidden><i data-icon="share"></i></button>
+  <button class="btn mail" id="mail" data-act="mail" aria-label="Suggerimenti" title="Suggerimenti" hidden><i data-icon="mail"></i><span>Suggerimenti</span><b id="pending"></b></button>
+  <button class="btn primary" id="account" title="Profilo e accesso" data-act="account">Accedi</button>
+ </div>
+</header>
+<nav class="switch" aria-label="Sezioni">
+ <button data-tab="shop" aria-pressed="false"><i data-icon="book"></i>Catalogo</button>
+ <button data-tab="lists" aria-pressed="true"><i data-icon="bookmark"></i>Liste <span class="counter" id="mobileCount">0</span></button>
+</nav>
+<main data-view="lists">
+ <section id="shop" class="panel" aria-labelledby="shopName">
+  <div class="bar">
+   <div class="line"><h2 id="shopName"><i data-icon="book"></i>Oggetti <span id="visibleCount" class="counter"></span></h2>
+   <button id="psy" data-act="psy" class="btn psy"><i data-icon="crystal"></i>Psionici <span id="psyCount"></span></button></div>
+   <div class="tools">
+    <label class="search"><i data-icon="search"></i><input id="query" type="search" autocomplete="off" placeholder="Cerca oggetti, effetti o tag" aria-label="Cerca oggetti, effetti o tag"></label>
+    <div class="select"><select id="sort" aria-label="Ordina oggetti"><option value="low">Prezzo ↑</option><option value="high">Prezzo ↓</option><option value="alpha">Nome A–Z</option><option value="rarity">Rarità ↓</option></select><i data-icon="down"></i></div>
+    <button class="btn" id="filterButton" data-act="filters" aria-expanded="false" aria-label="Filtri"><i data-icon="sliders"></i><span>Filtri</span><b id="nf"></b></button>
+   </div>
+   <div id="filters" hidden>
+    <div class="options">
+     <label>Sintonia<select id="att"><option value="">Qualsiasi</option><option>Non richiesta</option><option value="yes">Richiesta, di ogni tipo</option><option>Da incantatore</option></select></label>
+     <label>Fascia<select id="tier"><option value="">Tutte le fasce</option></select></label>
+     <label>Disponibilità<select id="avail"><option value="">Tutti gli oggetti</option><option value="free">Fuori dalle liste</option><option value="saved">Già nelle liste</option><option value="fund">Fino a 2.300 PdC</option></select></label>
+    </div>
+    <div id="tagFilters" class="tags"></div>
+    <button class="textbtn" data-act="clear">Azzera filtri e ricerca</button>
+   </div>
+  </div>
+  <div class="scroller" id="stockScroll"><div id="stock" class="grid"></div></div>
+ </section>
+ <section id="lists" class="panel" aria-labelledby="listName">
+  <div class="bar">
+   <div class="line"><h2 id="listName"><i data-icon="bookmark"></i>Liste dei desideri</h2>
+    <button class="fund" data-act="fund" title="Conto del gruppo" aria-label="Conto del gruppo, 2.300 PdC"><i data-icon="coin"></i>2.300 PdC</button>
+   </div>
+   <nav id="views" aria-label="Quale lista vedere" hidden>
+    <button data-view-mode="shared" aria-pressed="true">Condivisa</button>
+    <button data-view-mode="personal" aria-pressed="false">Personale</button>
+    <button data-view-mode="others" aria-pressed="false">Compagni</button>
+   </nav>
+   <div id="viewOptions" hidden></div>
+   <div class="guide"><span id="hint" aria-live="polite"></span>
+    <button class="textbtn" data-act="undo" id="undo" disabled hidden aria-label="Annulla ultima modifica" title="Annulla ultima modifica"><i data-icon="undo"></i><span>Annulla</span></button>
+   </div>
+  </div>
+  <div class="scroller" id="boardScroll"><div id="board"></div></div>
+ </section>
+</main>
+</div>
+<noscript>Attiva JavaScript per consultare il catalogo e compilare le liste.</noscript>
+<div id="overlay" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" tabindex="-1"></section></div>
+<div id="tip" role="tooltip" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<input type="file" id="file" accept=".json,.html,.htm,application/json,text/html" hidden>
+<script src="config.js"></script>
+<script src="supabase-2.120.1.js"></script>
+<script src="dati.js"></script>
+<script src="archivio.js"></script>
+<script src="catalogo.js"></script>
+</body>
+</html>
