@@ -473,25 +473,34 @@ function account(){
  (state?'<button class="btn" data-act="password">Cambia password</button>':'')+
  '<button class="btn primary" data-act="refresh">Aggiorna liste</button></div>');
 }
+// Un nome di cinque lettere viene completato solo al confine con Supabase.
+// Il suffisso è pubblico e non aggiunge segretezza.
+const shortNameAllowed=pg=>pg==='arwen'||pg==='greytsch';
+const storyName=pwd=>/^\p{L}{5}$/u.test(pwd);
+const authPassword=(pg,pwd)=>shortNameAllowed(pg)&&storyName(pwd)?pwd+'!':pwd;
 function authForm(change){
  const title=change?'Cambia password':'Accedi ai Senza Nome';
+ const allowName=change&&shortNameAllowed(state.me);
+ const min=allowName?5:12;
+ const guidance=allowName?'Usa un nome di cinque lettere o una password di almeno 12 caratteri.':'Usa almeno 12 caratteri.';
  modal('auth',title,'<form id="auth" autocomplete="on">'+
- (change?'':'<label>Nome utente<input type="text" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="Nome del personaggio"></label>')+
- '<label>'+(change?'Nuova password':'Password')+'<input type="password" name="pwd" required '+(change?'minlength="12" autocomplete="new-password"':'autocomplete="current-password"')+'></label>'+
- (change?'<label>Conferma nuova password<input type="password" name="confirmation" required minlength="12" autocomplete="new-password"></label><p class="small">Usa almeno 12 caratteri.</p>':'<p class="small">Usa Shinkei, Arwen, Greytsch o Tharok come nome utente.</p>')+
+ (change?'':'<label for="loginName">Nome utente<input id="loginName" type="text" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="Nome del personaggio" aria-describedby="loginNames"></label><p id="loginNames" class="small">Shinkei, Arwen, Greytsch o Tharok</p>')+
+ '<label>'+(change?'Nuova password':'Password')+'<input type="password" name="pwd" required aria-describedby="pwdHint" '+(change?'minlength="'+min+'" autocomplete="new-password"':'autocomplete="current-password"')+'></label>'+
+ (change?'<label>Conferma nuova password<input type="password" name="confirmation" required minlength="'+min+'" autocomplete="new-password"></label><p id="pwdHint" class="small">'+guidance+'</p>':'<p id="pwdHint" class="small">Nome importante per il tuo background</p>')+
  '<p class="authError" role="alert"></p><div class="actionrow"><button type="submit" class="btn primary">'+(change?'Aggiorna password':'Accedi')+'</button></div></form>');
  const form=$('#auth');
  form.onsubmit=async ev=>{
   ev.preventDefault();if(pending)return;
   const feedback=$('.authError'),pwd=form.elements.pwd.value;
   if(change&&form.elements.confirmation.value!==pwd){feedback.textContent='Le password non coincidono.';return}
+  if(change&&pwd.length<12&&!(allowName&&storyName(pwd))){feedback.textContent=guidance;return}
   feedback.textContent='Attendi…';pending=true;pollId++;syncLabel();
   try{
-   if(change){await api.password(pwd);notify('Password aggiornata')}
+   if(change){await api.password(authPassword(state.me,pwd));notify('Password aggiornata')}
    else{
     const username=norm(form.elements.username.value);
     if(!/^[a-z]{3,30}$/.test(username)){feedback.textContent='Inserisci il nome del tuo personaggio.';return}
-    await api.login(username+'@catalogo.invalid',pwd);
+    await api.login(username+'@catalogo.invalid',authPassword(username,pwd));
     sessionKnown=true;view='shared';adopt(verified(await api.run('read')));tab('lists');
    }
    if(mode==='auth')close();

@@ -399,6 +399,8 @@ noscript{position:fixed;inset:10% 5% auto;padding:24px;background:#272635;color:
 #auth label{display:block;margin-bottom:15px;color:var(--cream);font-weight:550;font-size:13px}
 #auth input{width:100%;margin-top:6px;background:#0c1019;border-radius:8px;border:1px solid #424856;font:normal 16px -apple-system,sans-serif;min-height:45px;padding:10px;color:#e5e6ed}
 #auth .authError{font-size:13px;color:#ffbf98}
+#auth #loginNames,#auth #pwdHint{margin:-9px 0 17px;font-size:13px}
+#auth #pwdHint{color:var(--gold);font-style:italic}
 #auth .primary{width:100%;min-height:43px}
 @media(min-width:1200px) and (max-width:1320px){#status span{display:none}}
 @media(max-width:1190px){
