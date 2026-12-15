@@ -194,15 +194,16 @@ async function refresh(manual=false){
 async function write(action,args,message,history=''){
  if(pending){notify('Attendi il salvataggio in corso.');return false}
  if(!state||(view==='others'&&action!=='resolve'))return false;
- pending=true;pollId++;syncLabel();
+ pending=true;const ticket=++pollId;syncLabel();
  let reload=false;
  try{
   const s=verified(await api.run(action,args));
+  if(ticket!==pollId)return false;
   if(s.me!==state.me){forget();display();return false}
   if(history==='undo')undoStack.pop();
   if(history==='push'){undoStack.push(state.personal);if(undoStack.length>60)undoStack.shift()}
   adopt(s,Boolean(history));notify(message);return true;
- }catch(err){reload=err?.code==='PT409'||!err?.code;report(err,true);return false}
+ }catch(err){if(ticket!==pollId)return false;reload=err?.code==='PT409'||!err?.code;report(err,true);return false}
  finally{pending=false;syncLabel();if(reload&&state)refresh()}
 }
 function commit(next,msg,remember=true){
@@ -494,17 +495,23 @@ function authForm(change){
   const feedback=$('.authError'),pwd=form.elements.pwd.value;
   if(change&&form.elements.confirmation.value!==pwd){feedback.textContent='Le password non coincidono.';return}
   if(change&&pwd.length<12&&!(allowName&&storyName(pwd))){feedback.textContent=guidance;return}
-  feedback.textContent='Attendi…';pending=true;pollId++;syncLabel();
+  feedback.textContent='Attendi…';pending=true;const ticket=++pollId;syncLabel();
   try{
-   if(change){await api.password(authPassword(state.me,pwd));notify('Password aggiornata')}
+   if(change){await api.password(authPassword(state.me,pwd));if(ticket!==pollId)return;notify('Password aggiornata')}
    else{
     const username=norm(form.elements.username.value);
     if(!/^[a-z]{3,30}$/.test(username)){feedback.textContent='Inserisci il nome del tuo personaggio.';return}
     await api.login(username+'@catalogo.invalid',authPassword(username,pwd));
-    sessionKnown=true;view='shared';adopt(verified(await api.run('read')));tab('lists');
+    if(ticket!==pollId)return;
+    sessionKnown=true;view='shared';
+    const snapshot=verified(await api.run('read'));
+    if(ticket!==pollId)return;
+    adopt(snapshot);tab('lists');
+    if(!api.persistent)notify('Il browser limita il salvataggio dell’accesso a questa scheda.',4500);
    }
    if(mode==='auth')close();
   }catch(err){
+   if(ticket!==pollId)return;
    if(!change&&sessionKnown){if(mode==='auth')close();report(err)}
    else feedback.textContent=change?'Modifica non riuscita. Controlla i requisiti della password o accedi di nuovo.':
     err.code==='invalid_credentials'?'Nome utente o password errati.':err.code==='email_not_confirmed'?'Account da attivare. Contatta il gestore del catalogo.':'Accesso non riuscito. Controlla la connessione e riprova.';
@@ -522,11 +529,23 @@ async function changeDemo(id){
  if(!demo||pending||!ids.includes(id))return;
  forget();api.as(id);adopt(verified(await api.run('read')));tab('lists');notify('Prova locale · '+person(id).short);
 }
+// Se cambia il giocatore in un'altra scheda, nascondi subito liste e finestre
+// del precedente. Ignora anche eventuali risposte arrivate in ritardo.
+async function sessionChanged(connected){
+ forget();sessionKnown=connected;accountError='';ready=!connected;display();
+ if(!connected)return;
+ const ticket=pollId;
+ try{
+  const fresh=verified(await api.run('read'));
+  if(ticket===pollId)adopt(fresh);
+ }catch(err){if(ticket===pollId){ready=true;report(err)}}
+}
 async function start(){
  display();
  if(api.type==='disabled'){ready=true;return}
  try{
   sessionKnown=await api.hasSession();ready=true;
+  api.watchSession?.(sessionChanged);
   if(sessionKnown)await refresh();else display();
  }catch(err){ready=true;report(err)}
 }

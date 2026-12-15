@@ -14,13 +14,34 @@ window.apriArchivio = function (pg, allowed) {
     if (!valid || !window.supabase?.createClient || (!here && location.protocol !== 'https:')) {
       return {type:'disabled'};
     }
-    const storageKey = 'sn-' + new URL(url).hostname + '-' + location.pathname;
-    let storage;
-    try {
-      sessionStorage.setItem(storageKey + '-check', '1');
-      sessionStorage.removeItem(storageKey + '-check');
-      storage = sessionStorage;
-    } catch { storage = null; }
+    const prefix = 'sn-' + new URL(url).hostname + '-';
+    const storageKey = prefix + location.pathname.replace(/\/index\.html$/i, '/');
+    function available(name) {
+      try {
+        const store = window[name];
+        store.setItem(storageKey + '-check', '1');
+        store.removeItem(storageKey + '-check');
+        return store;
+      } catch { return null; }
+    }
+    const shared = available('localStorage');
+    const tab = available('sessionStorage');
+    const storage = shared || tab;
+    // Migra al primo aggiornamento della scheda già autenticata. Dopo Esci
+    // una vecchia scheda non deve ripristinare la sua copia della sessione.
+    const migrated = storageKey + '-migrated';
+    if (shared && tab) {
+      try {
+        const legacyKey = prefix + location.pathname;
+        const previous = tab.getItem(legacyKey);
+        if (previous && !shared.getItem(migrated) && !shared.getItem(storageKey)) {
+          shared.setItem(storageKey, previous);
+        }
+        if (shared.getItem(storageKey)) shared.setItem(migrated, '1');
+        tab.removeItem(legacyKey);
+        tab.removeItem(legacyKey + '-user');
+      } catch { /* Il browser può limitare lo spazio disponibile. */ }
+    }
     const db = window.supabase.createClient(url, key, {
       auth: {persistSession:!!storage, storage:storage || undefined, storageKey, autoRefreshToken:true, detectSessionInUrl:false},
       global: {fetch:(resource, init={})=>{
@@ -28,31 +49,68 @@ window.apriArchivio = function (pg, allowed) {
         return fetch(resource,{...init,signal:AbortSignal.timeout(20000)});
       }}
     });
+    // L'UID serve solo a rilevare un cambio di account. I permessi sono
+    // verificati dalla funzione SQL con l'identità autenticata da Supabase.
+    let owner = null, changed = () => {};
+    async function sessionId() {
+      const {data, error:err} = await db.auth.getSession();
+      if (err) throw err;
+      return data.session?.user?.id ?? null;
+    }
+    async function checkSession() {
+      const id = await sessionId();
+      if (id === owner) return true;
+      owner = id;
+      changed(Boolean(id));
+      return false;
+    }
+    async function requireCurrentUser() {
+      if (!await checkSession() || !owner) throw error('SESSION', 'Accesso cambiato.');
+    }
     return {
-      type:'cloud',
+      type:'cloud', persistent:!!shared,
       async hasSession() {
-        const {data, error:err} = await db.auth.getSession();
-        if (err) throw err;
-        return Boolean(data.session);
+        owner = await sessionId();
+        return Boolean(owner);
+      },
+      watchSession(callback) {
+        if (!shared) return;
+        changed = callback;
+        const sync = () => checkSession().catch(() => { /* Riprova alla riattivazione. */ });
+        window.addEventListener('storage', e => {
+          if (e.key === storageKey || e.key === null) sync();
+        });
+        window.addEventListener('pageshow', e => { if (e.persisted) sync(); });
+        window.addEventListener('focus', sync);
       },
       async login(email, password) {
-        const {error:err} = await db.auth.signInWithPassword({email, password});
+        const {data, error:err} = await db.auth.signInWithPassword({email, password});
         if (err) throw err;
+        owner = data.user.id;
+        shared?.setItem(migrated, '1');
       },
       async password(password) {
+        await requireCurrentUser();
         const {error:err} = await db.auth.updateUser({password});
         if (err) throw err;
       },
       async logout() {
+        if (!await checkSession() || !owner) return;
+        const leaving = owner;
+        owner = null;
         try {
           const {error:err}=await db.auth.signOut({scope:'local'});
           if(err)throw err;
-        } finally {
-          storage?.removeItem(storageKey);
-          storage?.removeItem(storageKey+'-user');
+        } catch (err) {
+          if (storage && await sessionId().catch(() => leaving) === leaving) {
+            storage.removeItem(storageKey);
+            storage.removeItem(storageKey+'-user');
+          }
+          throw err;
         }
       },
       async run(action, args = {}) {
+        if (action !== 'read') await requireCurrentUser();
         const result = await db.rpc('catalogo', {p_action:action, p_args:args});
         if(result.error) {
           const err = result.error;
