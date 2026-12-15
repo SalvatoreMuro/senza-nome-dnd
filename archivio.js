@@ -1,6 +1,6 @@
 /* La simulazione locale non usa account reali. Su un dominio pubblico il
    selettore di personaggio non è disponibile. È il database a stabilire il PG. */
-window.apriArchivio = function (pg, allowed) {
+window.apriArchivio = function (pg, allowed, accounts) {
   'use strict';
   const cfg = window.CATALOGO_CONFIG || {};
   const url = (cfg.url || '').trim().replace(/\/+$/, '');
@@ -126,9 +126,14 @@ window.apriArchivio = function (pg, allowed) {
   // Solo per provare le varie identità sullo stesso dispositivo, prima del collegamento.
   const keyDemo = 'senzanome:simulazione:v1';
   let fallback, active=pg[0], saved=true;
-  const empty=()=>({shared:[], suggestions:[], pages:Object.fromEntries(pg.map(id=>[id,{entries:[],revision:0,published:false}]))});
+  const emptyPage=()=>({entries:[],revision:0,published:false});
+  const empty=()=>({shared:[], suggestions:[], pages:Object.fromEntries(accounts.map(id=>[id,emptyPage()]))});
   function read(){
-    try { if(!saved) return JSON.parse(fallback||'null')||empty(); return JSON.parse(localStorage.getItem(keyDemo)||'null')||empty(); }
+    try {
+      const data=JSON.parse((saved?localStorage.getItem(keyDemo):fallback)||'null')||empty();
+      for(const id of accounts)data.pages[id]??=emptyPage();
+      return data;
+    }
     catch { saved=false; return JSON.parse(fallback||'null')||empty(); }
   }
   function store(data){
@@ -161,6 +166,7 @@ window.apriArchivio = function (pg, allowed) {
         if(typeof args.published!=='boolean')invalid();
         self.published=args.published; break;
       case 'set_shared':
+        if(!pg.includes(active))invalid();
         if(args.rank!==null&&!rank(args.rank))invalid();
         put(data, args.item, args.rank);break;
       case 'suggest':
@@ -168,6 +174,7 @@ window.apriArchivio = function (pg, allowed) {
         data.suggestions=data.suggestions.filter(e=>e.from!==active||e.to!==args.to||e.item!==args.item);
         data.suggestions.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2),from:active,to:args.to,item:args.item,rank:args.rank});break;
       case 'resolve': {
+        if(!pg.includes(active)&&args.decision!=='cancel')invalid();
         const s=data.suggestions.find(e=>e.id===args.id);
         if(!s)conflict();
         if(args.decision==='cancel'){if(s.from!==active)invalid()}
@@ -180,9 +187,9 @@ window.apriArchivio = function (pg, allowed) {
     if(action!=='read')store(data);
     return {
       me:active,shared:data.shared,personal:self.entries,revision:self.revision,published:self.published,
-      others:pg.filter(id=>id!==active&&data.pages[id].published).map(who=>({who,entries:data.pages[who].entries})),
+      others:accounts.filter(id=>id!==active&&data.pages[id].published).map(who=>({who,entries:data.pages[who].entries})),
       suggestions:data.suggestions.filter(e=>e.to===active||e.from===active)
     };
   }
-  return {type:'demo',run,hasSession:async()=>true,as(id){if(pg.includes(id))active=id},saved:()=>saved};
+  return {type:'demo',run,hasSession:async()=>true,as(id){if(accounts.includes(id))active=id},saved:()=>saved};
 };

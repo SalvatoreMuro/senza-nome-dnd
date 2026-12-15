@@ -45,7 +45,7 @@ const icons={
  lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>'
 };
 const ico=name=>'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+icons[name]+'</svg>';
-const pic=(id,cl='')=>'<img alt="" class="'+cl+'" draggable="false" src="'+src(id)+'">';
+const pic=(id,cl='')=>id==='dm'?'<span class="dmAvatar" aria-hidden="true"></span>':'<img alt="" class="'+cl+'" draggable="false" src="'+src(id)+'">';
 const html=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const pdc=x=>prices.format(x)+' PdC', cost=x=>'<span class="price">'+ico('coin')+pdc(x.price)+'</span>';
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9+]+/g,' ').trim();
@@ -72,7 +72,10 @@ function decode(raw){
 }
 // Tutti esiste solo nelle valutazioni personali. L'identità online arriva dal server.
 const heroes=people.filter(c=>c.id!=='tutti'), ids=heroes.map(c=>c.id);
-const api=window.apriArchivio(ids,normal.map(x=>x.id));
+// Autori e destinatari sono distinti. Il DM non occupa una riga di equipaggiamento.
+const dm={id:'dm',short:'DM',name:'Il Collezionista',job:'Dungeon Master'};
+const accounts=[...heroes,dm], member=id=>accounts.find(c=>c.id===id);
+const api=window.apriArchivio(ids,normal.map(x=>x.id),accounts.map(c=>c.id));
 const demo=api.type==='demo';
 let state=null,view='shared',selected=null,entries=[],undoStack=[],pending=false,offline=false;
 let pollId=0,polling=false,ready=false,accountError='',sessionKnown=false;
@@ -85,12 +88,12 @@ const pendingFor=(id,who)=>state?.suggestions.find(s=>s.item===id&&s.to===who&&s
 const selectedList=()=>state?.others.find(b=>b.who===selected);
 const listPeople=()=>view==='shared'?heroes:people;
 function verified(raw){
- if(!raw||!ids.includes(raw.me)||typeof raw.published!=='boolean'||!Number.isInteger(raw.revision))throw Error('Dati non validi');
+ if(!raw||!member(raw.me)||typeof raw.published!=='boolean'||!Number.isInteger(raw.revision))throw Error('Dati non validi');
  const valid=entries=>decode({version:1,entries});
  const shared=valid(raw.shared);
  if(shared.some(e=>!ids.includes(e.who)))throw Error();
- const others=raw.others.filter(o=>ids.includes(o.who)&&o.who!==raw.me).map(o=>({who:o.who,entries:valid(o.entries)}));
- const suggestions=raw.suggestions.filter(s=>typeof s.id==='string'&&/^[a-zA-Z0-9-]+$/.test(s.id)&&ids.includes(s.from)&&ids.includes(s.to)&&
+ const others=raw.others.filter(o=>member(o.who)&&o.who!==raw.me).map(o=>({who:o.who,entries:valid(o.entries)}));
+ const suggestions=raw.suggestions.filter(s=>typeof s.id==='string'&&/^[a-zA-Z0-9-]+$/.test(s.id)&&member(s.from)&&ids.includes(s.to)&&
   (s.from===raw.me||s.to===raw.me)&&s.from!==s.to&&ranks.includes(s.rank)&&normal.some(x=>x.id===s.item));
  return {me:raw.me,personal:valid(raw.personal),shared,published:raw.published,revision:raw.revision,others,suggestions};
 }
@@ -113,17 +116,17 @@ function display(){
  const incoming=state?.suggestions.filter(s=>s.to===state.me).length||0;
  $('#pending').textContent=incoming||'';
  $('#mail').setAttribute('aria-label','Suggerimenti ricevuti in attesa, '+incoming);
- $('#account').innerHTML=state?pic(state.me)+'<b>'+person(state.me).short+'</b>'+ico('down'):(api.type==='disabled'?'Configura':'Accedi');
- $('#account').setAttribute('aria-label',state?(demo?'Cambia personaggio di prova':'Account')+' · '+person(state.me).short:'Accesso');
+ $('#account').innerHTML=state?pic(state.me)+'<b>'+member(state.me).short+'</b>'+ico('down'):(api.type==='disabled'?'Configura':'Accedi');
+ $('#account').setAttribute('aria-label',state?(demo?'Cambia profilo di prova':'Account')+' · '+member(state.me).short:'Accesso');
  $('#account').classList.toggle('logged',!!state);
  $('#account').classList.toggle('trying',demo);
  const opts=$('#viewOptions');
  opts.hidden=!state||view==='shared'||(view==='others'&&!state.others.length);
  opts.innerHTML=opts.hidden?'':view==='personal'?
   '<span>'+ico(state.published?'group':'lock')+(state.published?'Visibile al gruppo':'Privata')+'</span><button class="textbtn" data-act="visibility">'+(state.published?'Rendi privata':'Pubblica nel gruppo')+'</button>':
-  '<div class="authorPick">'+state.others.map(o=>'<button data-author="'+o.who+'" aria-pressed="'+(o.who===selected)+'">'+pic(o.who)+person(o.who).short+'</button>').join('')+'</div>';
- $('#hint').innerHTML=!state?'':view==='shared'?'Scegli per <strong>'+person(state.me).short+'</strong>. Agli altri puoi suggerire oggetti.':
-  view==='personal'?'Decidi per tutti. <kbd>⇧ Shift</kbd> copia, un tocco apre la scheda.':selected?'Lista di '+person(selected).short+' · Sola lettura':'';
+  '<div class="authorPick">'+state.others.map(o=>'<button data-author="'+o.who+'" aria-pressed="'+(o.who===selected)+'">'+pic(o.who)+member(o.who).short+'</button>').join('')+'</div>';
+ $('#hint').innerHTML=!state?'':view==='shared'?(state.me==='dm'?'Suggerisci un oggetto a un personaggio. Decide il giocatore.':'Scegli per <strong>'+member(state.me).short+'</strong>. Agli altri puoi suggerire oggetti.'):
+  view==='personal'?'Decidi per tutti. <kbd>⇧ Shift</kbd> copia, un tocco apre la scheda.':selected?(selected==='dm'?'Lista del DM':'Lista di '+member(selected).short)+' · Sola lettura':'';
  $('#hint').parentElement.hidden=!state||(view==='others'&&!selected);
  $('#undo').hidden=view!=='personal';
  $('#undo').disabled=!undoStack.length;
@@ -170,7 +173,7 @@ function report(err,writing=false){
  const code=err?.code;
  if(['PT403','DENIED','SESSION','PGRST301','PGRST303','refresh_token_not_found','refresh_token_already_used'].includes(code)){
   forget();sessionKnown=code==='PT403'||code==='DENIED';
-  accountError=sessionKnown?'Account senza un personaggio associato. Verifica gli abbinamenti in Supabase.':'Sessione scaduta. Accedi di nuovo.';
+  accountError=sessionKnown?'Account non associato al gruppo. Verifica gli abbinamenti in Supabase.':'Sessione scaduta. Accedi di nuovo.';
   display();notify(accountError,4800);return;
  }
  if(code==='PT400'||code==='PT409'){notify(err.message,4200);return}
@@ -315,6 +318,7 @@ function renderBoard(){
 }
 
 function profile(c){
+ if(c.id==='dm')return '<div class="profile">'+pic('dm')+'<div><div class="eyebrow">Dungeon Master</div><h3>Il Collezionista</h3><div>XV titolare del museo di Valthes</div></div></div><div class="profiletext">Nella Condivisa puoi suggerire oggetti ai quattro giocatori. Nella Personale puoi fare le tue scelte per ciascun personaggio e per Tutti.</div>';
  return '<div class="profile">'+pic(c.id)+'<div><div class="eyebrow">'+(c.id==='tutti'?'Gruppo':'Livello 9')+'</div><h3>'+c.name+'</h3><div>'+c.job+'</div></div></div><div class="profiletext">'+(c.id==='tutti'?'':'<span class="eyebrow">Equipaggiamento</span>')+c.gear+'</div>'+
  (c.pet?'<div class="companion">'+pic(c.pet[0])+'<div><b>'+c.pet[1]+'</b><div class="small">'+c.pet[2]+'</div></div></div>':'');
 }
@@ -368,8 +372,8 @@ function updateAssign(){
  $('#undoItem').hidden=view!=='personal'||!state;
  $('#undoItem').disabled=!undoStack.length;
  if(!state){box.innerHTML='<h3>Liste dei desideri</h3><p>Accedi per assegnare gli oggetti o inviare suggerimenti.</p><div class="actionrow"><button class="btn primary" data-act="account">Accesso</button></div>';return}
- const heading=view==='personal'?'A chi lo assegneresti?':view==='shared'?'Lista condivisa':'Scelte di '+(person(selected)?.short||'un compagno');
- const intro=view==='shared'?'Scegli per il tuo PG o invia un suggerimento agli altri. Solo chi lo riceve può accettarlo.':view==='personal'?'Puoi scegliere più persone. Tocca di nuovo una voce selezionata per rimuoverla.':'Questa lista è in sola lettura.';
+ const heading=view==='personal'?'A chi lo assegneresti?':view==='shared'?'Lista condivisa':selected==='dm'?'Scelte del DM':'Scelte di '+(member(selected)?.short||'un compagno');
+ const intro=view==='shared'?(state.me==='dm'?'Scegli a chi suggerire l’oggetto. Entrerà nella lista solo se il giocatore accetta.':'Scegli per il tuo PG o invia un suggerimento agli altri. Solo chi lo riceve può accettarlo.'):view==='personal'?'Puoi scegliere più persone. Tocca di nuovo una voce selezionata per rimuoverla.':'Questa lista è in sola lettura.';
  const rows=listPeople().map(c=>{
   const isOther=isProposal(c.id),s=isOther?pendingFor(current.id,c.id):null;
   const title=isOther?(s?'Inviato · '+rankName(s.rank):'Suggerisci'):view==='shared'?'Tu':'';
@@ -415,7 +419,7 @@ function share(){
  '<div class="actionrow"><button class="textbtn danger" data-act="reset" '+(!entries.length?'disabled':'')+'>Svuota la personale</button></div>':''));
 }
 function help(){
- modal('help','Come funziona','<div class="explain"><p><strong>Condivisa</strong> raccoglie le scelte dei quattro giocatori. Modifica Forti e Utili del tuo personaggio. Se trascini un oggetto su un compagno, gli invii un suggerimento e l’oggetto di partenza resta al suo posto.</p><p><strong>Suggerimenti</strong> mostra le proposte ricevute e inviate. Puoi accettare o rifiutare le proposte ricevute e ritirare quelle inviate. Accettando una nuova categoria sposti l’oggetto senza duplicarlo.</p><p><strong>Personale</strong> è il tuo spazio per valutare ogni personaggio, compresa la voce Tutti. Trascina per spostare e tieni premuto Shift per copiare. Resta privata finché scegli di pubblicarla. Da quel momento i compagni vedono anche gli aggiornamenti successivi.</p><p><strong>Compagni</strong> mostra in sola lettura le personali pubblicate dal resto del gruppo.</p><p><strong>Da telefono</strong> tocca una scheda e scegli Forti o Utili. Tocca la categoria attiva per togliere l’oggetto. Puoi anche tenere premuto e trascinare.</p><p>Il rombo indica la rarità. È azzurro per Raro, viola per Molto raro e oro per Leggendario. La catena '+ico('chain')+' segnala la sintonia. Gli oggetti psionici sono solo consultabili.</p>'+
+ modal('help','Come funziona','<div class="explain"><p><strong>Condivisa</strong> raccoglie le scelte dei quattro giocatori. Ogni giocatore modifica solo il proprio personaggio. Il DM può suggerire oggetti a tutti e quattro. Per inviare una proposta, trascina un oggetto sulla riga del destinatario o scegli Forti o Utili dalla scheda.</p><p><strong>Suggerimenti</strong> mostra le proposte ricevute e inviate. Puoi accettare o rifiutare le proposte ricevute e ritirare quelle inviate. Accettando una nuova categoria sposti l’oggetto senza duplicarlo.</p><p><strong>Personale</strong> è il tuo spazio per valutare ogni personaggio, compresa la voce Tutti. Trascina per spostare e tieni premuto Shift per copiare. Resta privata finché decidi di pubblicarla. A quel punto il gruppo, DM incluso, vede anche gli aggiornamenti successivi.</p><p><strong>Compagni</strong> mostra in sola lettura le personali pubblicate dal resto del gruppo.</p><p><strong>Da telefono</strong> tocca una scheda e scegli Forti o Utili. Tocca la categoria attiva per togliere l’oggetto. Puoi anche tenere premuto e trascinare.</p><p>Il rombo indica la rarità. È azzurro per Raro, viola per Molto raro e oro per Leggendario. La catena '+ico('chain')+' segnala la sintonia. Gli oggetti psionici sono solo consultabili.</p>'+
  (demo?'<p><strong>Prova locale.</strong> Cambia personaggio in alto per provare le varie identità sullo stesso dispositivo. Questi dati di prova restano qui.</p>':'<p>Con il collegamento attivo le liste si aggiornano anche quando torni sulla pagina e ogni 15 secondi mentre è visibile.</p>')+
  '</div><div class="actionrow"><button class="btn primary" data-act="close">Ho capito</button></div>');
 }
@@ -426,14 +430,14 @@ function mail(){
   const list=state.suggestions.filter(s=>received?s.to===state.me:s.from===state.me);
   return '<div class="post"><h3>'+(received?'Ricevuti':'Inviati')+' · '+list.length+'</h3>'+
    (list.length?list.map(s=>{
-    const x=item(s.item),other=person(received?s.from:s.to),dest=state.shared.find(e=>e.who===s.to&&e.item===s.item);
+    const x=item(s.item),other=member(received?s.from:s.to),dest=state.shared.find(e=>e.who===s.to&&e.item===s.item);
     const change=dest?(dest.rank===s.rank?'Già in lista':'Ora tra gli oggetti '+dest.rank):'';
     const action=(what,label)=>'<button class="btn '+(what==='accept'?'primary':'')+'" data-decision="'+what+'" data-id="'+s.id+'">'+label+'</button>';
-    return '<div class="letter"><button class="mailitem" data-letter="'+s.id+'" data-peek="'+s.item+'">'+pic(s.item)+'<span><small>'+(received?'Da ':'Per ')+other.short+' · '+rankName(s.rank)+'</small><b>'+html(x.name)+'</b><small>'+pdc(x.price)+(change?' · '+change:'')+'</small></span></button><div class="buttons">'+
+    return '<div class="letter"><button class="mailitem" data-letter="'+s.id+'" data-peek="'+s.item+'">'+pic(s.item)+'<span><small>'+(other.id==='dm'?pic('dm')+'Dal DM':(received?'Da ':'Per ')+other.short)+' · '+rankName(s.rank)+'</small><b>'+html(x.name)+'</b><small>'+pdc(x.price)+(change?' · '+change:'')+'</small></span></button><div class="buttons">'+
       (received?action('reject','Rifiuta')+action('accept',dest&&dest.rank!==s.rank?'Accetta e sposta':'Accetta'):action('cancel','Ritira'))+'</div></div>';
    }).join(''):'<p class="small">Nessun suggerimento in attesa.</p>')+'</div>';
  }
- modal('inbox','Suggerimenti','<p>Le proposte sono visibili solo a chi le invia e a chi le riceve. Tocca un oggetto per leggerne la scheda.</p>'+section(true)+section(false));
+ modal('inbox','Suggerimenti','<p>Le proposte sono visibili solo a chi le invia e a chi le riceve. Tocca un oggetto per leggerne la scheda.</p>'+(state.me==='dm'?'':section(true))+section(false));
  dialog.scrollTop=y;
 }
 function readLetter(id){
@@ -446,6 +450,7 @@ async function resolve(id,decision){
  if(!state||pending)return;
  const proposal=state.suggestions.find(s=>s.id===id);
  if(!proposal)return;
+ if(state.me==='dm'&&decision!=='cancel')return;
  if((decision==='cancel'?proposal.from:proposal.to)!==state.me)return;
  await write('resolve',{id,decision},{accept:'Aggiunto alla tua lista condivisa',reject:'Suggerimento rifiutato',cancel:'Suggerimento ritirato'}[decision]);
 }
@@ -453,7 +458,7 @@ function visibility(){
  if(view!=='personal'||!state)return;
  const pub=state.published;
  modal('visibility',pub?'Rendere privata la lista?':'Pubblicare nel gruppo?',
-  '<p>'+(pub?'La tua personale sparirà dalla vista Compagni al prossimo aggiornamento. Le scelte nella condivisa restano intatte.':'Gli altri tre giocatori potranno leggere tutte le tue valutazioni e le modifiche future nella vista Compagni. Puoi tornare alla modalità privata quando vuoi.')+'</p><div class="actionrow"><button class="btn" data-act="close">Annulla</button><button class="btn primary" data-act="'+(pub?'hideList':'publishList')+'">'+(pub?'Rendi privata':'Pubblica nel gruppo')+'</button></div>');
+  '<p>'+(pub?'La tua personale sparirà dalla vista Compagni al prossimo aggiornamento. Le scelte nella condivisa restano intatte.':'Il gruppo, DM incluso, potrà leggere le tue valutazioni e le modifiche future nella vista Compagni. Puoi tornare alla modalità privata quando vuoi.')+'</p><div class="actionrow"><button class="btn" data-act="close">Annulla</button><button class="btn primary" data-act="'+(pub?'hideList':'publishList')+'">'+(pub?'Rendi privata':'Pubblica nel gruppo')+'</button></div>');
 }
 async function publish(published){
  if(view!=='personal'||!state||pending)return;
@@ -465,11 +470,11 @@ function account(){
  }
  if(demo){
   modal('demo','Prova locale','<p>Simula un giocatore. I dati di prova sono separati da Supabase e restano su questo dispositivo.</p>'+
-   '<div class="identities">'+heroes.map(c=>'<button data-as="'+c.id+'" aria-pressed="'+(c.id===state?.me)+'">'+pic(c.id)+c.short+(c.id===state?.me?ico('check'):'')+'</button>').join('')+'</div>'+
-   '<p class="small">Quando collegherai Supabase, il personaggio dipenderà dall’account autenticato.</p>');return;
+   '<div class="identities">'+accounts.map(c=>'<button data-as="'+c.id+'" aria-pressed="'+(c.id===state?.me)+'">'+pic(c.id)+c.short+(c.id===state?.me?ico('check'):'')+'</button>').join('')+'</div>'+
+   '<p class="small">Quando collegherai Supabase, il profilo dipenderà dall’account autenticato.</p>');return;
  }
  if(!state&&!sessionKnown){authForm(false);return}
- modal('account','Account', (state?profile(person(state.me)):'<p>'+html(accountError||'Ripeti l’accesso per scaricare le liste.')+'</p>')+
+ modal('account','Account', (state?profile(member(state.me)):'<p>'+html(accountError||'Ripeti l’accesso per scaricare le liste.')+'</p>')+
  '<div class="actionrow"><button class="textbtn danger" data-act="logout">Esci</button>'+
  (state?'<button class="btn" data-act="password">Cambia password</button>':'')+
  '<button class="btn primary" data-act="refresh">Aggiorna liste</button></div>');
@@ -485,11 +490,17 @@ function authForm(change){
  const min=allowName?5:12;
  const guidance=allowName?'Usa un nome di cinque lettere o una password di almeno 12 caratteri.':'Usa almeno 12 caratteri.';
  modal('auth',title,'<form id="auth" autocomplete="on">'+
- (change?'':'<label for="loginName">Nome utente<input id="loginName" type="text" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="Nome del personaggio" aria-describedby="loginNames"></label><p id="loginNames" class="small">Shinkei, Arwen, Greytsch o Tharok</p>')+
+ (change?'':'<label for="loginName">Nome utente<input id="loginName" type="text" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="Nome del personaggio o DM" aria-describedby="loginNames"></label><p id="loginNames" class="small">Shinkei, Arwen, Greytsch, Tharok o DM</p>')+
  '<label>'+(change?'Nuova password':'Password')+'<input type="password" name="pwd" required aria-describedby="pwdHint" '+(change?'minlength="'+min+'" autocomplete="new-password"':'autocomplete="current-password"')+'></label>'+
  (change?'<label>Conferma nuova password<input type="password" name="confirmation" required minlength="'+min+'" autocomplete="new-password"></label><p id="pwdHint" class="small">'+guidance+'</p>':'<p id="pwdHint" class="small">Nome importante per il tuo background</p>')+
  '<p class="authError" role="alert"></p><div class="actionrow"><button type="submit" class="btn primary">'+(change?'Aggiorna password':'Accedi')+'</button></div></form>');
  const form=$('#auth');
+ if(!change){
+  const hint=$('#pwdHint'), playerHint=hint.textContent;
+  form.elements.username.addEventListener('input',()=>{
+   hint.textContent=norm(form.elements.username.value)==='dm'?'Usa la password del DM.':playerHint;
+  });
+ }
  form.onsubmit=async ev=>{
   ev.preventDefault();if(pending)return;
   const feedback=$('.authError'),pwd=form.elements.pwd.value;
@@ -500,7 +511,7 @@ function authForm(change){
    if(change){await api.password(authPassword(state.me,pwd));if(ticket!==pollId)return;notify('Password aggiornata')}
    else{
     const username=norm(form.elements.username.value);
-    if(!/^[a-z]{3,30}$/.test(username)){feedback.textContent='Inserisci il nome del tuo personaggio.';return}
+    if(username!=='dm'&&!/^[a-z]{3,30}$/.test(username)){feedback.textContent='Inserisci il nome del tuo personaggio o DM.';return}
     await api.login(username+'@catalogo.invalid',authPassword(username,pwd));
     if(ticket!==pollId)return;
     sessionKnown=true;view='shared';
@@ -526,8 +537,8 @@ async function logout(){
  finally{pending=false;syncLabel()}
 }
 async function changeDemo(id){
- if(!demo||pending||!ids.includes(id))return;
- forget();api.as(id);adopt(verified(await api.run('read')));tab('lists');notify('Prova locale · '+person(id).short);
+ if(!demo||pending||!member(id))return;
+ forget();api.as(id);adopt(verified(await api.run('read')));tab('lists');notify('Prova locale · '+member(id).short);
 }
 // Se cambia il giocatore in un'altra scheda, nascondi subito liste e finestre
 // del precedente. Ignora anche eventuali risposte arrivate in ritardo.
@@ -555,7 +566,7 @@ function fund(){
  modal('fund','Conto dei Senza Nome','<div class="explain"><p>Alla fine della sessione 10 il gruppo dispone di <strong>2.300 Punti del Collezionista</strong>.</p><p>Il valore delle liste è di <strong>'+pdc(total)+'</strong> per '+chosen.length+' oggett'+(chosen.length===1?'o':'i')+', contando una sola volta ogni pezzo anche quando compare in più liste.</p><p>Inserire gli oggetti nelle liste non spende punti. Per i pezzi riservati serve anche il consenso del Collezionista.</p></div><div class="actionrow"><button class="btn" data-act="close">Chiudi</button><button class="btn primary" data-act="budget">Vedi fino a 2.300 PdC</button></div>');
 }
 function textVersion(){
- const lines=['*I Senza Nome · '+(view==='personal'?'Lista di '+person(state.me).short:'Lista condivisa')+'*'];
+ const lines=['*I Senza Nome · '+(view==='personal'?(state.me==='dm'?'Lista del DM':'Lista di '+member(state.me).short):'Lista condivisa')+'*'];
  for(const c of people){
   const own=entries.filter(e=>e.who===c.id);
   if(!own.length)continue;
@@ -586,7 +597,7 @@ function download(blob,name){
 }
 function exportFile(){
  if(!state||view==='others')return;
- download(new Blob([JSON.stringify({version:1,entries},null,2)],{type:'application/json'}),'Liste - '+(view==='shared'?'Senza Nome':person(state.me).short)+'.json');
+ download(new Blob([JSON.stringify({version:1,entries},null,2)],{type:'application/json'}),'Liste - '+(view==='shared'?'Senza Nome':member(state.me).short)+'.json');
 }
 function promptReset(){
  if(view!=='personal')return;

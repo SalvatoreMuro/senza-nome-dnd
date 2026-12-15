@@ -208,7 +208,7 @@ kbd{font:550 11px/1.4 -apple-system,sans-serif;background:#272c39;border-radius:
 #tip.cropped:after{content:"Apri la scheda per leggere tutto";position:absolute;bottom:0;left:0;right:0;padding:24px 12px 9px;text-align:center;font-size:12px;color:var(--gold);background:linear-gradient(transparent,#131822 49%)}
 #toast{position:fixed;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:105;max-width:calc(100% - 24px);width:max-content;padding:11px 18px;background:#262b37;border:1px solid #8e7753;box-shadow:0 4px 20px #0008;color:var(--cream);font-size:13px;font-weight:500;pointer-events:none;border-radius:10px;text-align:center}
 .profile{gap:16px;padding-bottom:14px}
-.profile>img{width:84px;height:84px;border-radius:50%;border:1px solid #bd9e64;background:#11141b}
+.profile>:is(img,.dmAvatar){width:84px;height:84px;border-radius:50%;border:1px solid #bd9e64;background-color:#11141b}
 .profile h3{margin:4px 0;font-size:22px}
 .profiletext{border-top:1px solid #ffffff1c;padding-top:13px}
 .companion{margin-top:14px;gap:10px;border:1px solid #333e4c;background:#0d121975;border-radius:8px;padding:10px}
@@ -339,7 +339,7 @@ noscript{position:fixed;inset:10% 5% auto;padding:24px;background:#272635;color:
 #viewOptions .textbtn{color:var(--gold);padding:5px 8px;border:1px solid #766348;border-radius:6px}
 .authorPick{flex-wrap:wrap;gap:6px}
 .authorPick button{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#b8c2d1;background:#151921;border:1px solid #393d49;border-radius:20px;padding:3px 8px 3px 4px}
-.authorPick img{width:23px;height:23px;border-radius:50%}
+.authorPick :is(img,.dmAvatar){width:23px;height:23px;border-radius:50%}
 .authorPick button[aria-pressed=true]{border-color:#ad8e5e;color:var(--gold);background:#342d25}
 #hint strong{color:var(--gold)}
 #lists .bar{padding-bottom:9px}
@@ -354,7 +354,7 @@ noscript{position:fixed;inset:10% 5% auto;padding:24px;background:#272635;color:
 #account{padding:0 14px;gap:7px}
 #account.logged{background:#242029;border-color:#967a50;color:var(--cream);padding:0 10px 0 5px;box-shadow:none}
 #account.logged:hover{background:#372d27}
-#account img{border-radius:50%;width:29px;height:29px;border:1px solid #e3b571}
+#account :is(img,.dmAvatar){border-radius:50%;width:29px;height:29px;border:1px solid #e3b571}
 #account svg{width:13px;height:13px}
 #account.trying b:after{content:" · prova";font-size:11px;color:var(--gold)}
 #status{margin-right:1px}
@@ -394,7 +394,7 @@ noscript{position:fixed;inset:10% 5% auto;padding:24px;background:#272635;color:
 .identities button{padding:10px;border:1px solid #38404e;background:#111720;gap:10px;border-radius:9px;font:17px var(--serif)}
 .identities button:hover,.identities button[aria-pressed=true]{border-color:#b38b51;color:var(--gold)}
 .identities button[aria-pressed=true]{background:#352e25}
-.identities img{width:40px;height:40px;border-radius:50%;border:1px solid #a68a62}
+.identities :is(img,.dmAvatar){width:40px;height:40px;border-radius:50%;border:1px solid #a68a62}
 .identities svg{margin-left:auto}
 #auth label{display:block;margin-bottom:15px;color:var(--cream);font-weight:550;font-size:13px}
 #auth input{width:100%;margin-top:6px;background:#0c1019;border-radius:8px;border:1px solid #424856;font:normal 16px -apple-system,sans-serif;min-height:45px;padding:10px;color:#e5e6ed}
@@ -454,7 +454,7 @@ noscript{position:fixed;inset:10% 5% auto;padding:24px;background:#272635;color:
  .zone.proposal:not(.filled) .add{flex-direction:column;gap:1px;font-size:10px}
  .authorPick{gap:4px}.authorPick button{font-size:11px}
  .identities button{gap:6px;padding:7px;font-size:15px}
- .identities img{width:32px;height:32px}
+ .identities :is(img,.dmAvatar){width:32px;height:32px}
  .identities svg{display:none}
  .assign b small{font-size:9px;max-width:68px}
  .row.mine{min-height:93px}
@@ -474,3 +474,8 @@ noscript{position:fixed;inset:10% 5% auto;padding:24px;background:#272635;color:
  #views button{min-height:28px}
  #viewOptions{margin-top:3px}
 }
+
+/* Il ritratto originale è verticale. Inquadra il viso del Collezionista. */
+span.dmAvatar{display:inline-block;flex:none;background:#221a15 url("media/dm.jpg") 41.8% 16.8% / 474% auto no-repeat}
+.mailitem .dmAvatar{width:21px;height:21px;border:1px solid var(--gold);border-radius:50%;vertical-align:middle;margin-right:5px}
+.identities button[data-as="dm"]{grid-column:1/-1}
