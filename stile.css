@@ -36,7 +36,7 @@ b,strong{font-weight:600}
 .btn,.select select,.search,.options select{border:1px solid #394150;border-radius:8px;background:#1a202d;color:#e3e5e9;transition:border-color .15s,background .15s;min-height:39px}
 .btn,.fund{padding:0 14px}
 .btn.iconbtn{padding:0;width:39px}
-.btn:not(:disabled):hover,.btn[aria-expanded=true],.select select:hover,.options select:hover{border-color:#9c8764;background:#242a38}
+.btn:not(:disabled):hover,.btn[aria-expanded=true],.select select:hover,.options select:hover{border-color:#9c8764;background-color:#242a38}
 .btn.primary{background:linear-gradient(#f2d494,#d4ad6d);color:#2c200f;border-color:#f8da9f;box-shadow:inset 0 0 0 1px #fff3,0 2px 8px #0003}
 .btn.primary:not(:disabled):hover{background:#ffdf9d;border-color:#ffe8b7}
 .textbtn,.status{color:var(--dim);padding:6px 1px;font-size:12px}
@@ -62,15 +62,22 @@ h2 svg{color:var(--gold);width:23px;height:23px}
 .search:focus-within{border-color:#caaf7c}
 .search input{background:none;min-width:0;width:100%;height:37px;border:0;outline:none;padding:0;font-size:13px}
 input::placeholder{color:#939cb0}
-.select{position:relative}
-.select select,.options select{appearance:none;-webkit-appearance:none;padding:0 30px 0 12px;font-size:13px}
-.select svg{position:absolute;top:50%;right:10px;width:14px;transform:translateY(-50%);pointer-events:none;color:#b8c0ce}
+.select select,.options select{padding-block:0;padding-left:12px;font-size:13px}
+/* Un solo indicatore per i menu a tendina, anche nei moduli e nei filtri mobili. */
+select:not([multiple]):not([size]){
+ -webkit-appearance:none;appearance:none;padding-right:30px;text-overflow:ellipsis;
+ background-image:var(--select-arrow,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23b8c0ce' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"));
+ background-repeat:no-repeat;background-size:12px 8px;background-position:right 10px center
+}
+@media(forced-colors:active){
+ select:not([multiple]):not([size]){appearance:auto;background-image:none;padding-right:6px}
+}
 #nf:empty{display:none}
 #nf{color:var(--gold)}
 #filters{margin-top:12px;background:#111621;border:1px solid var(--border);border-radius:11px;padding:14px 14px 7px;max-height:34vh;overflow:auto}
 .options{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;color:var(--dim);font-size:12px}
 .options label{min-width:0}
-.options select{display:block;width:100%;appearance:auto;min-height:34px;padding:0 6px;margin-top:4px}
+.options select{display:block;width:100%;min-height:34px;padding-left:8px;margin-top:4px}
 .tags{flex-wrap:wrap;gap:6px;margin-top:13px}
 .tags span,.tags button{color:#c3d1e5;background:#202937;border:1px solid #334053;font-size:11px;border-radius:5px;padding:3px 8px}
 .tags button{font-size:12px;padding:5px 10px}
@@ -159,8 +166,14 @@ kbd{font:550 11px/1.4 -apple-system,sans-serif;background:#272c39;border-radius:
 .explain p+p,.mbody>p+p{margin-top:12px}
 .mbody strong,.desc strong{color:var(--cream)}
 .mbody>.grid{margin-top:17px;grid-template-columns:repeat(auto-fill,minmax(153px,1fr))}
-.archive .card{--tone:var(--iris);border-color:#56486b}
+.archive .card{border-color:#56486b}
 .archive .art{height:146px}
+.archive .psiUsable{border-color:#629a90;background:linear-gradient(170deg,#05070c 39%,#14232a 75%,#15282a)}
+.psiUsable .chain{color:var(--iris);border-color:#80659d}
+.psiBadge{display:none}
+.archive .psiBadge{display:flex;align-items:center;gap:4px;color:#99e7cf;font-size:12px;font-weight:600;margin:5px 0 0}
+.psiBadge svg{width:15px;height:15px}
+.dragging #overlay{opacity:0;pointer-events:none}
 .archive .cardname{font-size:16px}
 .note{display:flex;align-items:flex-start;gap:8px;color:#cabce1;font-size:13px;border:1px solid #483958;border-radius:8px;padding:10px 12px;background:#36224c55;margin:13px 0}
 .note svg{margin-top:1px}
@@ -291,7 +304,7 @@ noscript{position:fixed;inset:10% 5% auto;padding:24px;background:#272635;color:
  .actions .status.warn{position:fixed;right:14px;bottom:max(18px,env(safe-area-inset-bottom));z-index:2;border:1px solid #886d41;background:#2c2319;padding:8px 12px;border-radius:20px}.actions .status.warn span{display:inline}
  .seal{width:42px}.identity{gap:8px}.mast h1{font-size:clamp(18px,4.9vw,23px);line-height:1.04;max-width:12em;text-wrap:balance}
  .line h2{font-size:22px}.line h2 svg{display:none}.switch button{height:42px}
- .tools{gap:7px}.select select{font-size:13px;padding:0 23px 0 9px}.select svg{right:7px;width:12px}
+ .tools{gap:7px}.select select{font-size:13px}
  .search{padding-inline:9px;gap:6px}.search input::placeholder{font-size:13px}
  #filterButton{padding-inline:10px;gap:4px}#filterButton span{display:none}
  .grid{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}.art{height:clamp(138px,39vw,188px)}
@@ -476,6 +489,41 @@ noscript{position:fixed;inset:10% 5% auto;padding:24px;background:#272635;color:
 }
 
 /* Il ritratto originale è verticale. Inquadra il viso del Collezionista. */
-span.dmAvatar{display:inline-block;flex:none;background:#221a15 url("media/dm.jpg") 41.8% 16.8% / 474% auto no-repeat}
+span.dmAvatar{display:inline-block;flex:none;background:#221a15 url("media/dm.webp") 41.8% 16.8% / 474% auto no-repeat}
 .mailitem .dmAvatar{width:21px;height:21px;border:1px solid var(--gold);border-radius:50%;vertical-align:middle;margin-right:5px}
 .identities button[data-as="dm"]{grid-column:1/-1}
+/* Ordine manuale nei blocchi Forti e Utili. */
+.sortBlock{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 7px;min-height:25px;margin:-4px -3px -4px 2px;color:var(--color);background:var(--wash);border:1px solid var(--edge);border-radius:6px;touch-action:manipulation;font-size:11px;letter-spacing:0;font-weight:550;text-transform:none}
+.sortBlock:hover,.sortBlock:focus-visible{background:var(--rich);border-color:currentColor}
+.sortBlock svg{width:14px;height:14px;stroke-width:1.9}
+.orderCursor{position:absolute;pointer-events:none;z-index:2;transform:translateX(-50%);width:3px;border-radius:4px;background:var(--color);box-shadow:0 0 6px var(--color)}
+.orderCursor:before,.orderCursor:after{content:'';position:absolute;left:50%;width:6px;height:6px;background:inherit;transform:translateX(-50%) rotate(45deg);border-radius:1px}
+.orderCursor:before{top:-1px}.orderCursor:after{bottom:-1px}
+#dialog.orderDialog{max-height:92dvh;display:flex;flex-direction:column;overflow:hidden;border-color:var(--edge)}
+.orderDialog .mhead{flex-shrink:0}
+.orderDialog .mhead h2{color:var(--color)}
+.orderDialog .mbody{min-height:0;display:flex;flex-direction:column;padding:0}
+.orderDialog .actionrow{margin:0;padding:14px 18px;flex-shrink:0;border-top:1px solid #ffffff1c;background:#161c28}
+.orderList{margin:0;list-style:none;padding:6px 12px;overflow:auto;overscroll-behavior:contain;scroll-padding-block:6px}
+.orderList li{display:flex;align-items:center;gap:9px;padding:9px 5px;border-bottom:1px solid #ffffff12}
+.orderList li:last-child{border-bottom-color:transparent}
+.orderList li.orderMoved{border-radius:7px;background:var(--wash);box-shadow:inset 3px 0 var(--color)}
+.orderList small{width:2em;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;color:var(--color)}
+.orderList img{width:40px;height:46px;object-fit:contain;background:#07080d;border-radius:5px;border:1px solid var(--edge)}
+.orderList span{flex:1;min-width:0;overflow-wrap:anywhere;font:17px/1.16 var(--serif);color:var(--cream)}
+.orderList button{width:40px;height:40px;flex:none;display:grid;place-items:center;border:1px solid #ffffff2b;border-radius:8px;touch-action:manipulation}
+.orderList button:not(:disabled):hover,.orderList button:focus-visible{background:var(--rich);border-color:var(--color);color:var(--color)}
+.orderList [data-step="-1"] svg{transform:rotate(180deg)}
+.orderList button:disabled{opacity:.22}
+@media(max-width:1120px) and (min-width:861px),(max-width:510px){
+ .sortBlock{padding-inline:6px;margin-left:0;min-width:28px;min-height:27px}
+ .sortBlock svg{display:none}
+ .zhead:has(.sortBlock){gap:4px}
+}
+@media(max-width:510px){
+ .orderList{padding:5px 6px}.orderList li{gap:5px;padding:9px 3px}.orderList img{width:32px;height:39px}
+ .orderList small{width:1.65em;font-size:12px}.orderList span{font-size:15px}
+ .orderDialog .actionrow{padding:11px 12px}.orderDialog .actionrow button{flex:1}
+}
+@media(max-width:410px){.zhead:has(.sortBlock)>svg{display:none}}
+@media(max-width:360px){.orderList img{display:none}.sortBlock{padding-inline:4px}}

@@ -1,8 +1,8 @@
 (()=>{
 'use strict';
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
-const items=window.OGGETTI, prices=new Intl.NumberFormat('it-IT');
-const src=id=>'media/'+id+(id==='tutti'?'.png':'.jpg');
+const items=window.OGGETTI, prices=new Intl.NumberFormat('it-IT',{useGrouping:'always'});
+const src=id=>'media/'+id+'.webp';
 const people=[
  {id:'shinkei',short:'Shinkei',name:'Shinkei Ma',job:'Guerriero · Samurai',gear:'Combatte con Ryusui e Shizuku. Custodisce la borsa conservante del gruppo da 20 kg.'},
  {id:'arwen',short:'Arwen',name:'Arwen Undómiel',job:'Maga · Bladesinger',gear:'Stocco +1.',pet:['rowan','Rowan','Fenice, compagno di Arwen.']},
@@ -12,9 +12,18 @@ const people=[
 ];
 const ranks=['forti','utili'],rankName=r=>r==='forti'?'Forti':'Utili';
 const item=id=>items.find(x=>x.id===Number(id)), person=id=>people.find(c=>c.id===id);
-const normal=items.filter(x=>!x.psi), psionics=items.filter(x=>x.psi);
-const tags=[...new Set(normal.flatMap(x=>x.tags))].sort((a,b)=>a.localeCompare(b,'it'));
+const balance=3500;
+// L'archivio psionico è una categoria. Le schede utilizzabili dai PG compaiono anche in vetrina.
+const usablePsi=new Set([21,41]);
+const assignable=x=>Boolean(x&&(!x.psi||usablePsi.has(x.id)));
+const available=items.filter(assignable);
+const psionics=items.filter(x=>x.psi).sort((a,b)=>Number(assignable(b))-Number(assignable(a)));
+const attunementRule='Ogni personaggio può avere un solo oggetto in sintonia psionica alla volta. Questo occupa sia il posto psionico sia uno dei tre posti di sintonia ordinaria.';
+const tags=[...new Set(available.flatMap(x=>x.tags))].sort((a,b)=>a.localeCompare(b,'it'));
 const icons={
+ order:'<path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/>',
+ library:'<path d="M3 4h4v16H3zm6 0h4v16H9zm6 1 4-1 3 15-4 1zM3 8h4M9 16h4M16 9l4-1M3 17h4"/>',
+ bag:'<path d="M8 6V5a4 4 0 0 1 8 0v1M4 10a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 12h16M8 12v3m8-3v3M10 8h4"/>',
  group:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6m1 3a6 6 0 0 1 5 6"/>',
  mail:'<rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3.5 6.5 8.5 7 8.5-7"/>',
  send:'<path d="M3 9 21 3l-6 18-4-8-8-4ZM11 13 21 3"/>',
@@ -60,11 +69,11 @@ function notify(msg,ms=2300){
  toastTimer=setTimeout(()=>{t.hidden=true},ms);
 }
 function decode(raw){
- if(!raw||raw.version!==1||!Array.isArray(raw.entries)||raw.entries.length>normal.length*people.length)throw Error('Formato delle liste non valido.');
+ if(!raw||raw.version!==1||!Array.isArray(raw.entries)||raw.entries.length>available.length*people.length)throw Error('Formato delle liste non valido.');
  const seen=new Set();
  return raw.entries.map(e=>{
   if(!e||!Number.isInteger(e.item)||!item(e.item)||!person(e.who)||!ranks.includes(e.rank))throw Error('Oggetto o personaggio non valido.');
-  if(item(e.item).psi)throw Error('Le liste contengono un oggetto psionico.');
+  if(!assignable(item(e.item)))throw Error('Le liste contengono un oggetto psionico non assegnabile.');
   const key=e.who+'-'+e.item;
   if(seen.has(key))throw Error('Un oggetto è ripetuto per lo stesso personaggio.');
   seen.add(key);return {item:e.item,who:e.who,rank:e.rank};
@@ -75,7 +84,7 @@ const heroes=people.filter(c=>c.id!=='tutti'), ids=heroes.map(c=>c.id);
 // Autori e destinatari sono distinti. Il DM non occupa una riga di equipaggiamento.
 const dm={id:'dm',short:'DM',name:'Il Collezionista',job:'Dungeon Master'};
 const accounts=[...heroes,dm], member=id=>accounts.find(c=>c.id===id);
-const api=window.apriArchivio(ids,normal.map(x=>x.id),accounts.map(c=>c.id));
+const api=window.apriArchivio(ids,available.map(x=>x.id),accounts.map(c=>c.id));
 const demo=api.type==='demo';
 let state=null,view='shared',selected=null,entries=[],undoStack=[],pending=false,offline=false;
 let pollId=0,polling=false,ready=false,accountError='',sessionKnown=false;
@@ -94,7 +103,7 @@ function verified(raw){
  if(shared.some(e=>!ids.includes(e.who)))throw Error();
  const others=raw.others.filter(o=>member(o.who)&&o.who!==raw.me).map(o=>({who:o.who,entries:valid(o.entries)}));
  const suggestions=raw.suggestions.filter(s=>typeof s.id==='string'&&/^[a-zA-Z0-9-]+$/.test(s.id)&&member(s.from)&&ids.includes(s.to)&&
-  (s.from===raw.me||s.to===raw.me)&&s.from!==s.to&&ranks.includes(s.rank)&&normal.some(x=>x.id===s.item));
+  (s.from===raw.me||s.to===raw.me)&&s.from!==s.to&&ranks.includes(s.rank)&&available.some(x=>x.id===s.item));
  return {me:raw.me,personal:valid(raw.personal),shared,published:raw.published,revision:raw.revision,others,suggestions};
 }
 function syncLabel(){
@@ -109,6 +118,9 @@ function display(){
  hideTip();
  if(!selectedList())selected=state?.others[0]?.who||null;
  entries=!state?[]:view==='shared'?state.shared:view==='personal'?state.personal:selectedList()?.entries||[];
+ if(orderDraft&&!pending&&!sameOrder(orderDraft.before,blockIds(orderDraft.who,orderDraft.rank))){
+  close();notify('La lista è cambiata. Controlla il nuovo ordine e riprova.');
+ }
  $('#views').hidden=!state;
  $$('[data-view-mode]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.viewMode===view)));
  $('#mail').hidden=!state;
@@ -132,8 +144,13 @@ function display(){
  $('#undo').disabled=!undoStack.length;
  $('#mobileCount').textContent=entries.length;
  syncLabel();renderStock();renderBoard();
- if(mode==='item'&&current&&!current.psi)updateAssign();
- if(mode==='inbox'&&state)mail();
+ inventory.sync();
+ if(mode==='item'&&assignable(current))updateAssign();
+ if(mode==='pick')refreshChoices?.();
+ if((mode==='letter'||mode==='letterZoom')&&!state?.suggestions.some(s=>s.id===letterId)){
+  mail();notify('Il suggerimento non è più in attesa.');
+ }
+ else if(mode==='inbox'&&state)mail();
 }
 function switchView(next,who=null){
  if(!state||!['shared','personal','others'].includes(next)||pending)return;
@@ -141,6 +158,7 @@ function switchView(next,who=null){
  display();$('#boardScroll').scrollTop=0;tab('lists');
 }
 function forget(){
+ inventory.reset();
  pollId++;state=null;view='shared';selected=null;undoStack=[];offline=false;staged=null;
  if(!overlay.hidden)close();
  $('#file').value='';
@@ -160,8 +178,9 @@ function adopt(s,ownEdit=false){
   close();notify('La visibilità è cambiata su un altro dispositivo.');
  }
  if(view==='others'&&selected&&!s.others.some(o=>o.who===selected)){
-  if(!overlay.hidden)close();
-  notify('Questa lista non è più pubblicata.');
+  // La revoca riguarda la lista consultata, non eventuali moduli aperti nelle altre pagine.
+  if(['item','zoom','psy','fund'].includes(mode))close();
+  if(!inventory.active())notify('Questa lista non è più pubblicata.');
   selected=null;
  }
  if(mode==='confirm'&&state&&state.revision!==s.revision&&!ownEdit){close();notify('La tua lista è cambiata. Controllala prima di importare.')}
@@ -226,7 +245,7 @@ function remove(id,who){
 }
 // Una proposta non sposta mai l'originale e non modifica il destinatario.
 function sharedChoice(id,who,rank,byDrop=false){
- if(!writable()||view!=='shared'||!ids.includes(who)||!normal.some(x=>x.id===id)||!ranks.includes(rank))return;
+ if(!writable()||view!=='shared'||!ids.includes(who)||!available.some(x=>x.id===id)||!ranks.includes(rank))return;
  const prev=of(id,who);
  if(prev?.rank===rank){
   if(byDrop||who!==state.me){notify('Già tra gli oggetti '+rank+' di '+person(who).short);return}
@@ -241,7 +260,7 @@ function sharedChoice(id,who,rank,byDrop=false){
 function choose(id,who,rank){
  if(!writable())return;
  if(view==='shared')return sharedChoice(id,who,rank);
- if(!item(id)||item(id).psi||!person(who)||!ranks.includes(rank))return;
+ if(!assignable(item(id))||!person(who)||!ranks.includes(rank))return;
  const prev=of(id,who);
  if(prev?.rank===rank){remove(id,who);return}
  const rec={item:id,who,rank};
@@ -251,7 +270,7 @@ function place(d,who,rank,copy){
  if(!writable())return;
  if(view==='shared')return sharedChoice(d.id,who,rank,true);
  const id=d.id;
- if(!item(id)||item(id).psi||!person(who)||!ranks.includes(rank)||d.from&&!of(id,d.from))return;
+ if(!assignable(item(id))||!person(who)||!ranks.includes(rank)||d.from&&!of(id,d.from))return;
  const orig=d.from?of(id,d.from):null, dest=of(id,who), others=assigned(id);
  if(dest){
   if(copy||orig&&orig!==dest||dest.rank===rank){notify('Già tra gli oggetti '+dest.rank+' di '+person(who).short);return}
@@ -263,24 +282,81 @@ function place(d,who,rank,copy){
  const source=copy?null:orig||others[0];
  commit([...entries.filter(e=>e!==source),{item:id,who,rank}],(source?'Spostato':copy&&others.length?'Copiato':'Aggiunto')+' · '+person(who).short+' · '+rankName(rank));
 }
+// Un riordino conserva gli stessi oggetti e si applica a un solo blocco.
+const blockIds=(who,rank)=>entries.filter(e=>e.who===who&&e.rank===rank).map(e=>e.item);
+const sameOrder=(a,b)=>a.length===b.length&&a.every((id,i)=>id===b[i]);
+function saveOrder({who,rank,before,order}){
+ if(!isMine(who)||sameOrder(order,before))return false;
+ if(!sameOrder(before,blockIds(who,rank))){
+  notify('La lista è cambiata. Controlla il nuovo ordine e riprova.');
+  return false;
+ }
+ const msg=person(who).short+' · '+rankName(rank)+' · Ordine aggiornato';
+ if(view==='shared')return write('reorder_shared',{rank,before,order},msg);
+ let i=0;
+ return commit(entries.map(e=>e.who===who&&e.rank===rank?{...e,item:order[i++]}:e),msg);
+}
+let orderDraft=null;
+function sortBlock(zone){
+ const {who,zone:rank}=zone.dataset;
+ const before=blockIds(who,rank);
+ if(!isMine(who)||before.length<2)return;
+ orderDraft={who,rank,before,order:[...before]};
+ modal('order',person(who).short+' · '+rankName(rank),
+  '<ol class="orderList" aria-label="Ordine degli oggetti"></ol>'+
+  '<div class="actionrow"><button class="btn" data-act="close">Annulla</button><button class="btn primary" data-act="saveOrder" disabled>Salva ordine</button></div>','orderDialog '+rank);
+ drawOrder();
+}
+function drawOrder(){
+ const {order,before}=orderDraft;
+ $('.orderList').innerHTML=order.map((id,i)=>{
+  const name=html(item(id).name);
+  const arrow=(step,disabled)=>'<button data-step="'+step+'" aria-label="Sposta '+name+(step<0?' su':' giù')+'" '+(disabled?'disabled':'')+'>'+ico('down')+'</button>';
+  return '<li data-order-id="'+id+'"><small>'+(i+1)+'</small>'+pic(id)+'<span>'+name+'</span>'+arrow(-1,i===0)+arrow(1,i===order.length-1)+'</li>';
+ }).join('');
+ $('[data-act=saveOrder]').disabled=sameOrder(before,order);
+}
+function stepOrder(btn){
+ const {order}=orderDraft;
+ const id=Number(btn.closest('li').dataset.orderId),step=Number(btn.dataset.step);
+ const index=order.indexOf(id),to=index+step;
+ if(index<0||to<0||to>=order.length)return;
+ order.splice(index,1);order.splice(to,0,id);
+ drawOrder();
+ const row=$('[data-order-id="'+id+'"]');
+ row.classList.add('orderMoved');
+ const next=row.querySelector('[data-step="'+step+'"]');
+ (next.disabled?row.querySelector('button:enabled'):next).focus({preventScroll:true});
+ row.scrollIntoView?.({block:'nearest'});
+}
+async function confirmOrder(){
+ const draft=orderDraft;
+ if(!draft)return;
+ if(await saveOrder(draft)&&orderDraft===draft){
+  close();
+  board.querySelector('[data-who="'+draft.who+'"][data-zone="'+draft.rank+'"] .sortBlock')?.focus({preventScroll:true});
+ }
+}
 const selectedTags=new Set();
 const scales={8:1.32,9:1.16,10:1.29,11:1.26,12:1.19,13:1.31,14:1.18,15:1.26,16:1.27,18:1.47,19:1.46,20:1.61,21:1.34,22:1.48,24:1.22,25:1.40,26:1.2,28:1.62,29:1.47,30:1.26,31:1.31,33:1.27,34:1.25,35:1.23,39:1.36,41:1.61,44:1.11,45:1.21};
 function card(x){
+ const canUse=assignable(x);
+ const badge=x.psi&&canUse?'<span class="psiBadge">'+ico('check')+'Assegnabile</span>':'';
  const owners=assigned(x.id), rarity=x.rarity==='Leggendario'?' legend':x.rarity==='Molto raro'?' very':'';
  const portraits=owners.length?'<span class="holders">'+owners.map(e=>pic(e.who)).join('')+'</span>':'';
- const label=x.name+', '+pdc(x.price)+', sintonia '+x.att.toLowerCase()+(owners.length?', nelle liste di '+owners.map(e=>person(e.who).short).join(', '):'');
- return '<button class="card'+rarity+tall(x)+'" data-item="'+x.id+'" draggable="'+(writable()&&!x.psi)+'" aria-label="'+html(label)+'" aria-haspopup="dialog"><span class="art" style="--scale:'+(scales[x.id]||1.045)+'">'+pic(x.id)+portraits+'</span><span class="stone"></span>'+
- (x.att!=='Non richiesta'?'<span class="chain">'+ico('chain')+'</span>':'')+'<span class="cardname">'+html(x.name)+'</span>'+cost(x)+'</button>';
+ const label=x.name+', '+pdc(x.price)+', sintonia '+x.att.toLowerCase()+(x.psi?(canUse?', assegnabile':', solo consultazione'):'')+(owners.length?', nelle liste di '+owners.map(e=>person(e.who).short).join(', '):'');
+ return '<button class="card'+rarity+tall(x)+(badge?' psiUsable':'')+'" data-item="'+x.id+'" draggable="'+(writable()&&canUse)+'" aria-label="'+html(label)+'" aria-haspopup="dialog"><span class="art" style="--scale:'+(scales[x.id]||1.045)+'">'+pic(x.id)+portraits+'</span><span class="stone"></span>'+
+ (x.att!=='Non richiesta'?'<span class="chain">'+ico('chain')+'</span>':'')+badge+'<span class="cardname">'+html(x.name)+'</span>'+cost(x)+'</button>';
 }
 function renderStock(reset=false){
  const q=$('#query').value,att=$('#att').value,tier=$('#tier').value,avail=$('#avail').value,sort=$('#sort').value;
- const found=normal.filter(x=>matches(x,q)&&(!att||(att==='yes'?x.att!=='Non richiesta':att===x.att))&&(!tier||x.tier===tier)&&
-  (!avail||(avail==='fund'?x.price<=2300:avail==='free'?!assigned(x.id).length:assigned(x.id).length))&&
+ const found=available.filter(x=>matches(x,q)&&(!att||(att==='yes'?x.att!=='Non richiesta':att===x.att))&&(!tier||x.tier===tier)&&
+  (!avail||(avail==='fund'?x.price<=balance:avail==='free'?!assigned(x.id).length:assigned(x.id).length))&&
   (!selectedTags.size||x.tags.some(t=>selectedTags.has(t))));
  const raritySort=['Raro','Molto raro','Leggendario'];
  const sorters={low:(a,b)=>a.price-b.price,high:(a,b)=>b.price-a.price,alpha:(a,b)=>a.name.localeCompare(b.name,'it'),rarity:(a,b)=>raritySort.indexOf(b.rarity)-raritySort.indexOf(a.rarity)||a.price-b.price};
  found.sort(sorters[sort]);
- $('#visibleCount').textContent=found.length===normal.length?normal.length:found.length+' / '+normal.length;
+ $('#visibleCount').textContent=found.length===available.length?available.length:found.length+' / '+available.length;
  $('#nf').textContent=selectedTags.size+[att,tier,avail].filter(Boolean).length||'';
  stock.innerHTML=found.length?found.map(card).join(''):'<div class="empty">Nessun oggetto corrisponde alla ricerca.<button class="btn" data-act="clear">Azzera filtri e ricerca</button></div>';
  if(reset)$('#stockScroll').scrollTop=0;
@@ -293,12 +369,13 @@ function zone(c,rank){
  const list=entries.filter(e=>e.who===c.id&&e.rank===rank),canEdit=isMine(c.id),propose=isProposal(c.id);
  const label=(propose?'Suggerisci a ':'Aggiungi a ')+c.short+' · '+rankName(rank);
  const sent=propose?state.suggestions.filter(s=>s.to===c.id&&s.from===state.me&&s.rank===rank).length:0;
+ const orderButton=canEdit&&list.length>1?'<button class="sortBlock" data-act="sortBlock" aria-haspopup="dialog" aria-label="Ordina '+rankName(rank)+' di '+c.short+'" title="Ordina gli oggetti">'+ico('order')+'<span>Ordina</span></button>':'';
  const tokens=list.map(e=>{
   const x=item(e.item);
   return '<button class="token'+tall(x)+'" draggable="'+writable()+'" data-item="'+x.id+'" data-from="'+c.id+'" aria-label="'+html(x.name)+' · '+c.short+' · '+rankName(rank)+'" aria-haspopup="dialog">'+pic(x.id)+(canEdit?'<span class="remove" data-remove title="Rimuovi">'+ico('x')+'</span>':'')+'</button>';
  }).join('');
  const add=writable()?'<button class="add" title="'+label+'" aria-label="'+label+'">'+ico(propose?'send':'plus')+(propose&&!list.length?'<span>Suggerisci</span>':'')+'</button>':(!list.length?'<span class="none">—</span>':'');
- return '<div class="zone '+rank+(list.length?' filled':'')+(propose?' proposal':'')+(writable()?'':' readonly')+'" '+(writable()?'data-zone="'+rank+'" ':'')+'data-who="'+c.id+'" role="group" aria-label="'+c.short+' · '+rankName(rank)+'"><div class="zhead">'+ico(rank)+rankName(rank)+(sent?'<b title="Suggerimenti in attesa">'+ico('mail')+sent+'</b>':'')+(list.length?'<small>'+list.length+'</small>':'')+'</div><div class="tokens">'+tokens+add+'</div></div>';
+ return '<div class="zone '+rank+(list.length?' filled':'')+(propose?' proposal':'')+(writable()?'':' readonly')+'" '+(writable()?'data-zone="'+rank+'" ':'')+'data-who="'+c.id+'" role="group" aria-label="'+c.short+' · '+rankName(rank)+'"><div class="zhead">'+ico(rank)+rankName(rank)+(sent?'<b title="Suggerimenti in attesa">'+ico('mail')+sent+'</b>':'')+(list.length?'<small>'+list.length+'</small>':'')+orderButton+'</div><div class="tokens">'+tokens+add+'</div></div>';
 }
 function blank(title,body,act='',label=''){
  return '<div class="welcome">'+pic('tutti')+'<h3>'+title+'</h3><p>'+html(body)+'</p>'+(act?'<button class="btn primary" data-act="'+act+'">'+label+'</button>':'')+'</div>';
@@ -327,11 +404,13 @@ function detail(x,preview=false){
  return '<div class="info">'+title+'<div class="eyebrow">'+x.family+' · '+x.rarity+'</div><h3>'+html(x.name)+'</h3>'+cost(x)+
  '<div class="meta">'+ico('chain')+'Sintonia '+x.att.toLowerCase()+'</div><div class="tags">'+x.tags.map(t=>'<span>'+t+'</span>').join('')+'</div>'+
  '<div class="desc">'+x.paras.map(p=>'<p>'+html(p).replace(/^([^:]{1,41}:)/,'<strong>$1</strong>')+'</p>').join('')+'</div>'+
+ (x.psi&&assignable(x)?'<div class="note">'+ico('check')+'Utilizzabile senza spendere PP. '+attunementRule+'</div>':'')+
  (x.id===13?'<div class="note">'+ico('lock')+'Il catalogo indica sintonia ordinaria. Per attivare i bracciali servono punti psionici.</div>':'')+
  (x.id===48?'<div class="note">'+ico('check')+'Il DM ha confermato che la spada corta non richiede sintonia.</div>':'')+
  (preview?'':'<div class="origin"><b>'+x.tier+'</b> · '+x.access+'<br>'+x.grade+' · Pagina '+x.id+'</div>')+'</div>';
 }
-let opener=null,current=null,mode='',archiveY=0,lastY=0,staged=null;
+let opener=null,current=null,mode='',fromArchive=false,archiveY=0,lastY=0,staged=null;
+let letterId=null,inboxY=0,refreshChoices=null;
 function modal(type,title,content,width='',back=''){
  hideTip();
  if(overlay.hidden)opener=document.activeElement;
@@ -343,31 +422,36 @@ function modal(type,title,content,width='',back=''){
 }
 function close(){
  hideTip();overlay.hidden=true;mode='';$('#app').removeAttribute('inert');
- dialog.replaceChildren();staged=null;
+ dialog.replaceChildren();staged=null;orderDraft=null;letterId=null;refreshChoices=null;
  if(opener?.isConnected)opener.focus({preventScroll:true});
- else if(current&&!current.psi)stock.querySelector('[data-item="'+current.id+'"]')?.focus({preventScroll:true});
+ else if(assignable(current))stock.querySelector('[data-item="'+current.id+'"]')?.focus({preventScroll:true});
 }
 function back(){
+ if(inventory.back(mode))return;
  if(mode==='letter'){mail();return}
+ if(mode==='letterZoom'){readLetter(letterId);dialog.scrollTop=lastY;return}
  if(mode==='zoom'){openItem(current.id);dialog.scrollTop=lastY}
- else if(mode==='item'&&current.psi)psy(true);
+ else if(mode==='item'&&fromArchive)psy(true);
  else close();
 }
 function psy(resume=false){
  if(!resume)archiveY=0;
- modal('psy','Oggetti psionici','<p>Questi nove oggetti sono solo da consultare. Nessuno dei Senza Nome è uno psion.</p><div class="note">'+ico('lock')+'Otto richiedono sintonia psionica. I Bracciali dell’Impulso Cinetico richiedono sintonia ordinaria e consumano punti psionici.</div><div class="grid">'+psionics.map(card).join('')+'</div>','archive');
+ modal('psy','Oggetti psionici','<p>Potete assegnare <strong>l’Occhio della Terza Distanza</strong> e <strong>il Collare della Mente Inviolata</strong> anche dal catalogo principale. Entrambi funzionano senza punti potere (PP). Gli altri sette oggetti sono solo consultabili.</p>'+
+ '<div class="note">'+ico('chain')+attunementRule+'</div><div class="grid">'+psionics.map(card).join('')+'</div>','archive');
  dialog.scrollTop=archiveY;
+ if(resume&&current)dialog.querySelector('[data-item="'+current.id+'"]')?.focus({preventScroll:true});
 }
 function openItem(id){
- const x=current=item(id);
+ const x=current=item(id),canUse=assignable(x);
+ if(mode!=='zoom')fromArchive=mode==='psy';
  if(mode==='psy')archiveY=dialog.scrollTop;
- modal('item',x.psi?'Solo consultazione':'Scheda oggetto','<div class="detail'+(x.psi?' single':'')+'">'+detail(x)+
- (x.psi?'':'<div class="assignbox"></div>')+'</div>'+
- '<div class="actionrow">'+(x.psi?'<button class="btn" data-act="back">Tutti gli psionici</button>':'<button class="textbtn" data-act="undo" id="undoItem">'+ico('undo')+'Annulla modifica</button><button class="btn primary" data-act="close">Fatto</button>')+'</div>',x.psi?'':'wide',x.psi?'back':'');
+ modal('item',canUse?'Scheda oggetto':'Solo consultazione','<div class="detail'+(canUse?'':' single')+'">'+detail(x)+
+ (canUse?'<div class="assignbox"></div>':'')+'</div>'+
+ '<div class="actionrow">'+(canUse?'<button class="textbtn" data-act="undo" id="undoItem">'+ico('undo')+'Annulla modifica</button><button class="btn primary" data-act="close">Fatto</button>':'<button class="btn" data-act="back">Tutti gli psionici</button>')+'</div>',canUse?'wide':'',fromArchive?'back':'');
  updateAssign();
 }
 function updateAssign(){
- if(mode!=='item'||current.psi)return;
+ if(mode!=='item'||!assignable(current))return;
  const box=$('.assignbox');
  $('#undoItem').hidden=view!=='personal'||!state;
  $('#undoItem').disabled=!undoStack.length;
@@ -387,19 +471,24 @@ function updateAssign(){
 }
 
 function zoom(){
- lastY=dialog.scrollTop;modal('zoom',current.name,pic(current.id,'zoomed'),'zoom','back');
- $('.mbody').style.padding='0';
+ const letter=mode==='letter';
+ const x=letter?item(state?.suggestions.find(s=>s.id===letterId)?.item):current;
+ if(!x)return;
+ lastY=dialog.scrollTop;modal(letter?'letterZoom':'zoom',x.name,pic(x.id,'zoomed'),'zoom','back');
+ dialog.querySelector('.mbody').style.padding='0';
 }
 function picker(who,rank){
  if(!writable())return;
  const c=person(who),propose=isProposal(who);
  modal('pick',(propose?'Suggerisci a ':'')+c.short+' · '+rankName(rank),'<label class="search">'+ico('search')+'<input type="search" autocomplete="off" id="pickq" placeholder="Cerca nel catalogo" aria-label="Cerca nel catalogo"></label><div class="choices"></div>');
  const list=$('.choices'), q=$('#pickq');
- function show(){
-  list.innerHTML=normal.filter(x=>of(x.id,who)?.rank!==rank&&(!propose||pendingFor(x.id,who)?.rank!==rank)&&matches(x,q.value)).map(x=>'<button class="pickrow" data-pick="'+x.id+'" data-who="'+who+'" data-rank="'+rank+'" data-peek="'+x.id+'">'+pic(x.id)+'<span>'+html(x.name)+(of(x.id,who)?'<small>'+(propose?'Ora in ':'Sposta da ')+rankName(of(x.id,who).rank)+'</small>':'')+'</span>'+cost(x)+'</button>').join('')||'<div class="empty">Nessun altro oggetto disponibile.</div>';
-  list.scrollTop=0;
+ function show(reset=true){
+  const y=reset?0:list.scrollTop;
+  list.innerHTML=available.filter(x=>of(x.id,who)?.rank!==rank&&(!propose||pendingFor(x.id,who)?.rank!==rank)&&matches(x,q.value)).map(x=>'<button class="pickrow" data-pick="'+x.id+'" data-who="'+who+'" data-rank="'+rank+'" data-peek="'+x.id+'">'+pic(x.id)+'<span>'+html(x.name)+(of(x.id,who)?'<small>'+(propose?'Ora in ':'Sposta da ')+rankName(of(x.id,who).rank)+'</small>':'')+'</span>'+cost(x)+'</button>').join('')||'<div class="empty">Nessun altro oggetto disponibile.</div>';
+  list.scrollTop=y;
  }
- show();q.addEventListener('input',show);if(innerWidth>860)q.focus();
+ refreshChoices=()=>show(false);
+ show();q.addEventListener('input',()=>show());if(innerWidth>860)q.focus();
 }
 function askOrigin(id,who,rank,others){
  modal('choose','Da quale lista?','<p><strong>'+html(item(id).name)+'</strong> compare in più liste. Scegli quale spostare in <strong>'+person(who).short+' · '+rankName(rank)+'</strong> oppure lascia le altre copie al loro posto.</p>'+
@@ -419,13 +508,16 @@ function share(){
  '<div class="actionrow"><button class="textbtn danger" data-act="reset" '+(!entries.length?'disabled':'')+'>Svuota la personale</button></div>':''));
 }
 function help(){
- modal('help','Come funziona','<div class="explain"><p><strong>Condivisa</strong> raccoglie le scelte dei quattro giocatori. Ogni giocatore modifica solo il proprio personaggio. Il DM può suggerire oggetti a tutti e quattro. Per inviare una proposta, trascina un oggetto sulla riga del destinatario o scegli Forti o Utili dalla scheda.</p><p><strong>Suggerimenti</strong> mostra le proposte ricevute e inviate. Puoi accettare o rifiutare le proposte ricevute e ritirare quelle inviate. Accettando una nuova categoria sposti l’oggetto senza duplicarlo.</p><p><strong>Personale</strong> è il tuo spazio per valutare ogni personaggio, compresa la voce Tutti. Trascina per spostare e tieni premuto Shift per copiare. Resta privata finché decidi di pubblicarla. A quel punto il gruppo, DM incluso, vede anche gli aggiornamenti successivi.</p><p><strong>Compagni</strong> mostra in sola lettura le personali pubblicate dal resto del gruppo.</p><p><strong>Da telefono</strong> tocca una scheda e scegli Forti o Utili. Tocca la categoria attiva per togliere l’oggetto. Puoi anche tenere premuto e trascinare.</p><p>Il rombo indica la rarità. È azzurro per Raro, viola per Molto raro e oro per Leggendario. La catena '+ico('chain')+' segnala la sintonia. Gli oggetti psionici sono solo consultabili.</p>'+
+ if(inventory.active()){inventory.help();return}
+ modal('help','Come funziona','<div class="explain"><p><strong>Condivisa</strong> raccoglie le scelte dei quattro giocatori. Ogni giocatore modifica solo il proprio personaggio. Il DM può suggerire oggetti a tutti e quattro. Per inviare una proposta, trascina un oggetto sulla riga del destinatario o scegli Forti o Utili dalla scheda.</p><p><strong>Ordine degli oggetti</strong> Trascina un oggetto tra gli altri della stessa fascia. La linea indica dove verrà inserito. Puoi anche scegliere Ordina, usare le frecce e premere Salva ordine. Nella Condivisa puoi ordinare solo i tuoi oggetti. Nella Personale puoi ordinare ogni blocco, compreso Tutti.</p><p><strong>Suggerimenti</strong> mostra le proposte ricevute e inviate. Puoi accettare o rifiutare le proposte ricevute e ritirare quelle inviate. Accettando una nuova categoria sposti l’oggetto senza duplicarlo.</p><p><strong>Personale</strong> è il tuo spazio per valutare ogni personaggio, compresa la voce Tutti. Trascina per spostare e tieni premuto Shift per copiare. Resta privata finché decidi di pubblicarla. A quel punto il gruppo, DM incluso, vede anche gli aggiornamenti successivi.</p><p><strong>Compagni</strong> mostra in sola lettura le personali pubblicate dal resto del gruppo.</p><p><strong>Da telefono</strong> tocca una scheda e scegli Forti o Utili. Tocca la categoria attiva per togliere l’oggetto. Puoi anche tenere premuto e trascinare.</p><p>Il rombo indica la rarità. È azzurro per Raro, viola per Molto raro e oro per Leggendario. La catena '+ico('chain')+' segnala la sintonia. Nella sezione Psionici puoi assegnare i due oggetti contrassegnati con la spunta. '+attunementRule+' Puoi inserire entrambi nelle liste per confrontarli.</p>'+
  (demo?'<p><strong>Prova locale.</strong> Cambia personaggio in alto per provare le varie identità sullo stesso dispositivo. Questi dati di prova restano qui.</p>':'<p>Con il collegamento attivo le liste si aggiornano anche quando torni sulla pagina e ogni 15 secondi mentre è visibile.</p>')+
  '</div><div class="actionrow"><button class="btn primary" data-act="close">Ho capito</button></div>');
 }
 function mail(){
  if(!state)return;
- const y=mode==='inbox'?dialog.scrollTop:0;
+ if(mode==='inbox')inboxY=dialog.scrollTop;
+ else if(mode!=='letter'&&mode!=='letterZoom')inboxY=0;
+ letterId=null;
  function section(received){
   const list=state.suggestions.filter(s=>received?s.to===state.me:s.from===state.me);
   return '<div class="post"><h3>'+(received?'Ricevuti':'Inviati')+' · '+list.length+'</h3>'+
@@ -438,11 +530,13 @@ function mail(){
    }).join(''):'<p class="small">Nessun suggerimento in attesa.</p>')+'</div>';
  }
  modal('inbox','Suggerimenti','<p>Le proposte sono visibili solo a chi le invia e a chi le riceve. Tocca un oggetto per leggerne la scheda.</p>'+(state.me==='dm'?'':section(true))+section(false));
- dialog.scrollTop=y;
+ dialog.scrollTop=inboxY;
 }
 function readLetter(id){
  const proposal=state?.suggestions.find(s=>s.id===id);
- if(!proposal)return;
+ if(!proposal){mail();return}
+ if(mode==='inbox')inboxY=dialog.scrollTop;
+ letterId=id;
  const x=item(proposal.item);
  modal('letter','Suggerimento','<div class="detail single">'+detail(x)+'</div><div class="actionrow"><button class="btn" data-act="mail">Torna ai suggerimenti</button></div>','','mail');
 }
@@ -562,8 +656,8 @@ async function start(){
 }
 
 function fund(){
- const chosen=normal.filter(x=>assigned(x.id).length),total=chosen.reduce((t,x)=>t+x.price,0);
- modal('fund','Conto dei Senza Nome','<div class="explain"><p>Alla fine della sessione 10 il gruppo dispone di <strong>2.300 Punti del Collezionista</strong>.</p><p>Il valore delle liste è di <strong>'+pdc(total)+'</strong> per '+chosen.length+' oggett'+(chosen.length===1?'o':'i')+', contando una sola volta ogni pezzo anche quando compare in più liste.</p><p>Inserire gli oggetti nelle liste non spende punti. Per i pezzi riservati serve anche il consenso del Collezionista.</p></div><div class="actionrow"><button class="btn" data-act="close">Chiudi</button><button class="btn primary" data-act="budget">Vedi fino a 2.300 PdC</button></div>');
+ const chosen=available.filter(x=>assigned(x.id).length),total=chosen.reduce((t,x)=>t+x.price,0);
+ modal('fund','Conto dei Senza Nome','<div class="explain"><p>Con i 1.200 PdC ricevuti per il Cuore del Kraken, alla fine della sessione 11 i Senza Nome hanno <strong>'+pdc(balance)+'</strong> a disposizione.</p><p>Il valore delle liste è di <strong>'+pdc(total)+'</strong> per '+chosen.length+' oggett'+(chosen.length===1?'o':'i')+', contando una sola volta ogni pezzo anche quando compare in più liste.</p><p>Inserire gli oggetti nelle liste non spende punti. Per i pezzi riservati serve anche il consenso del Collezionista.</p></div><div class="actionrow"><button class="btn" data-act="close">Chiudi</button><button class="btn primary" data-act="budget">Vedi fino a '+pdc(balance)+'</button></div>');
 }
 function textVersion(){
  const lines=['*I Senza Nome · '+(view==='personal'?(state.me==='dm'?'Lista del DM':'Lista di '+member(state.me).short):'Lista condivisa')+'*'];
@@ -621,7 +715,7 @@ let tipTarget=null,tipWait=0,drag=null,hold=null,ghost=null,blockClick=0,shift=f
 let hoverZone=null,scrollFrame=0,edgeSpeed=0,lastPos=null,keyboard=false;
 function tab(view){
  hideTip();$('main').dataset.view=view;
- $$('[data-tab]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.tab===view)));
+ $$('[data-tab]').forEach(n=>n.setAttribute('aria-pressed',String(!inventory.active()&&n.dataset.tab===view)));
 }
 function hideTip(){
  clearTimeout(tipWait);tip.hidden=true;tipTarget=null;tip.classList.remove('cropped');
@@ -661,9 +755,10 @@ document.addEventListener('scroll',hideTip,true);
 window.addEventListener('resize',hideTip);
 // Trascinamento del mouse e pressione prolungata su schermi tattili.
 function identify(el){
- if(!writable()||pending||!el||!overlay.hidden||el.draggable!==true)return null;
+ const archive=mode==='psy'&&dialog.contains(el);
+ if(!writable()||pending||!el||(!overlay.hidden&&!archive)||el.draggable!==true)return null;
  const x=item(el.dataset.item);
- return x&&!x.psi?{id:x.id,from:el.dataset.from||null,el}:null;
+ return assignable(x)?{id:x.id,from:el.dataset.from||null,el,archive}:null;
 }
 function revealLists(){
  if(!drag||innerWidth>860||drag.startView!=='shop')return;
@@ -672,16 +767,65 @@ function revealLists(){
 }
 function begin(d,touch,copy){
  hideTip();drag={...d,touch,copy,startView:$('main').dataset.view};
+ // Durante il trascinamento mantieni nel DOM la scheda di origine e rendi raggiungibili le liste.
+ if(d.archive)$('#app').removeAttribute('inert');
  document.body.classList.add('dragging');d.el.classList.add('source');
  if(touch){
   ghost=document.createElement('div');ghost.className='ghost';ghost.innerHTML=pic(d.id);document.body.append(ghost);
   revealLists();
  }else if(innerWidth<=860)requestAnimationFrame(revealLists);
 }
-function highlight(z,copy){
+// Nella stessa fascia il cursore indica un intervallo tra due miniature.
+// Misuriamo le righe effettive anche dopo un ritorno a capo o uno scorrimento.
+const cursor=document.createElement('span');
+cursor.className='orderCursor';cursor.setAttribute('aria-hidden','true');
+function canReorder(d,z,copy){
+ return !copy&&d.from&&d.from===z.dataset.who&&isMine(d.from)&&d.el.closest('[data-zone]')===z;
+}
+function insertion(z,x,y){
+ const tokens=[...z.querySelectorAll('.token')];
+ const boxes=tokens.map(t=>t.getBoundingClientRect());
+ if(boxes.length<2)return null;
+ const first=boxes[0],last=boxes[boxes.length-1];
+ if(y<first.top)return {index:0,rect:first,edge:first.left-3};
+ if(y>last.bottom)return {index:boxes.length,rect:last,edge:last.right+3};
+ const distance=r=>Math.abs(y-(r.top+r.bottom)/2);
+ const row=boxes.reduce((best,r)=>distance(r)<distance(best)?r:best);
+ let result;
+ for(const [i,r] of boxes.entries()){
+  if(Math.abs(row.top-r.top)>1)continue;
+  const middle=(r.left+r.right)/2;
+  // Sul centro esatto della tessera scambia posto anche con la vicina.
+  if(x<middle||x===middle&&i<tokens.indexOf(drag.el))return {index:i,rect:r,edge:r.left-3};
+  result={index:i+1,rect:r,edge:r.right+3};
+ }
+ return result;
+}
+function reorderDrop(d,z,index){
+ const {who,zone:rank}=z.dataset;
+ const before=blockIds(who,rank),from=before.indexOf(d.id);
+ if(from<0||index==null)return;
+ const order=before.slice();
+ order.splice(from,1);order.splice(index>from?index-1:index,0,d.id);
+ saveOrder({who,rank,before,order});
+}
+function highlight(z,copy,x,y){
  if(hoverZone)hoverZone.classList.remove('highlight','invalid');
+ if(cursor.parentElement!==z)cursor.remove();
  hoverZone=z;
  if(!z||!drag)return;
+ if(canReorder(drag,z,copy)){
+  const slot=insertion(z,x,y);
+  if(!slot)return;
+  const box=z.getBoundingClientRect();
+  z.classList.add('highlight');
+  cursor.style.left=(slot.edge-box.left-z.clientLeft)+'px';
+  cursor.style.top=(slot.rect.top-box.top-z.clientTop)+'px';
+  cursor.style.height=slot.rect.height+'px';
+  if(!cursor.isConnected)z.append(cursor);
+  return;
+ }
+ cursor.remove();
  const dest=of(drag.id,z.dataset.who);
  const invalid=dest&&(dest.rank===z.dataset.zone||view==='personal'&&(copy||drag.from&&drag.from!==z.dataset.who));
  z.classList.add(invalid?'invalid':'highlight');
@@ -691,7 +835,7 @@ function scrollBoard(){
  scrollFrame=0;if(!drag||!edgeSpeed||!lastPos)return;
  const panel=$('#boardScroll'),prev=panel.scrollTop;panel.scrollTop+=edgeSpeed;
  if(prev!==panel.scrollTop){
-  highlight(at(lastPos.x,lastPos.y),lastPos.copy);scrollFrame=requestAnimationFrame(scrollBoard);
+  highlight(at(lastPos.x,lastPos.y),lastPos.copy,lastPos.x,lastPos.y);scrollFrame=requestAnimationFrame(scrollBoard);
  }
 }
 function edges(x,y,copy){
@@ -709,10 +853,19 @@ function endDrag(cancel=false){
   document.body.classList.remove('receiving');tab(cancel?drag.startView:'lists');
  }
  highlight(null,false);ghost?.remove();ghost=null;
+ const archive=drag.archive;
  drag.el.classList.remove('source');document.body.classList.remove('dragging');drag=null;
+ if(archive&&mode==='psy'){
+  if(cancel)$('#app').setAttribute('inert','');
+  else close();
+ }
 }
-function drop(z,copy){
- const d=drag;endDrag(!z);
+function drop(z,copy,x=lastPos?.x,y=lastPos?.y){
+ const d=drag;
+ const local=d&&z&&canReorder(d,z,copy);
+ const index=local?insertion(z,x,y)?.index:null;
+ endDrag(!z);
+ if(local){reorderDrop(d,z,index);return}
  if(d&&z)place(d,z.dataset.who,z.dataset.zone,copy);
 }
 document.addEventListener('dragstart',e=>{
@@ -726,12 +879,12 @@ document.addEventListener('dragover',e=>{
  if(!drag||drag.touch)return;
  e.preventDefault();
  const z=e.target.closest('[data-zone]'),copy=drag.copy||shift||e.shiftKey;
- highlight(z,copy);edges(e.clientX,e.clientY,copy);
+ highlight(z,copy,e.clientX,e.clientY);edges(e.clientX,e.clientY,copy);
  if(e.dataTransfer)e.dataTransfer.dropEffect=z?(copy?'copy':'move'):'none';
 });
 document.addEventListener('drop',e=>{
  if(!drag||drag.touch)return;
- e.preventDefault();drop(e.target.closest('[data-zone]'),drag.copy||shift||e.shiftKey);
+ e.preventDefault();drop(e.target.closest('[data-zone]'),drag.copy||shift||e.shiftKey,e.clientX,e.clientY);
 });
 document.addEventListener('dragend',()=>{if(!drag?.touch)endDrag(true)});
 document.addEventListener('dragleave',e=>{if(drag&&!e.relatedTarget){edgeSpeed=0;highlight(null,false)}});
@@ -740,7 +893,7 @@ function finger(t){
  if(!ghost)return;
  if(Math.hypot(t.clientX-drag.x,t.clientY-drag.y)>10)drag.moved=true;
  ghost.style.left=t.clientX+'px';ghost.style.top=t.clientY+'px';
- if(drag.moved){highlight(at(t.clientX,t.clientY),drag.copy);edges(t.clientX,t.clientY,drag.copy)}
+ if(drag.moved){highlight(at(t.clientX,t.clientY),drag.copy,t.clientX,t.clientY);edges(t.clientX,t.clientY,drag.copy)}
 }
 document.addEventListener('touchstart',e=>{
  if(e.touches.length!==1){endDrag(true);return}
@@ -771,14 +924,14 @@ document.addEventListener('keydown',e=>{
   if(drag||hold)endDrag(true);
   else if(!overlay.hidden)back();
   else if(!tip.hidden)hideTip();
-  else if(!$('#filters').hidden)toggleFilters();
+  else if(!inventory.active()&&!$('#filters').hidden)toggleFilters();
   return;
  }
- if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!e.target.matches('input,textarea')&&(overlay.hidden||mode==='item'&&!current.psi)){
+ if(!inventory.active()&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!e.target.matches('input,textarea')&&(overlay.hidden||mode==='item'&&assignable(current))){
   e.preventDefault();undo();updateAssign();
  }
  if(e.key==='Tab'&&!overlay.hidden){
-  const buttons=Array.from(dialog.querySelectorAll('button:not(:disabled),input,textarea,select'));
+  const buttons=Array.from(dialog.querySelectorAll('button:not(:disabled),input,textarea,select')).filter(el=>!el.disabled&&!el.closest('[hidden]'));
   const first=buttons[0],last=buttons[buttons.length-1];
   if(e.shiftKey&&(document.activeElement===first||document.activeElement===dialog)){e.preventDefault();last?.focus()}
   else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}
@@ -790,6 +943,7 @@ function toggleFilters(){
 }
 function perform(act){
  switch(act){
+ case 'saveOrder':confirmOrder();break;
  case 'close':close();break;
  case 'back':back();break;
  case 'help':help();break;
@@ -808,7 +962,7 @@ function perform(act){
  case 'hideList':publish(false);break;
  case 'mail':mail();break;
  case 'personal':close();switchView('personal');break;
- case 'refresh':if(mode==='account')close();refresh(true);break;
+ case 'refresh':if(mode==='account')close();if(inventory.active())inventory.reload();refresh(!inventory.active());break;
  case 'json':exportFile();break;
  case 'text':textDialog();break;
  case 'copy':copyText();break;
@@ -827,14 +981,16 @@ document.addEventListener('click',e=>{
  const btn=el.closest('button'),data=btn?.dataset||{};
  if(btn?.disabled)return;
  if(pending&&!['close','help'].includes(data.act)&&!data.tab&&!data.item){notify('Attendi il salvataggio in corso.');return}
+ if(data.act==='sortBlock'){sortBlock(btn.closest('[data-zone]'));return}
+ if(data.step&&orderDraft){stepOrder(btn);return}
  if(data.act){perform(data.act);return}
  if(data.viewMode){switchView(data.viewMode);return}
  if(data.author){switchView('others',data.author);return}
  if(data.as){changeDemo(data.as);return}
  if(data.decision){resolve(data.id,data.decision);return}
  if(data.letter){readLetter(data.letter);return}
- if(data.tab){tab(data.tab);return}
- if(data.profile){modal('profile',data.profile==='tutti'?'Lista condivisa':'Personaggio',profile(person(data.profile)));return}
+ if(data.tab){if(inventory.active())inventory.catalog(data.tab);else tab(data.tab);return}
+ if(data.profile){modal('profile',data.profile==='tutti'?'Tutti':'Personaggio',profile(person(data.profile)));return}
  if(data.item){
   if(el.closest('[data-remove]')&&data.from)remove(+data.item,data.from);
   else openItem(+data.item);
@@ -845,7 +1001,12 @@ document.addEventListener('click',e=>{
   btn.setAttribute('aria-pressed',String(selectedTags.has(data.tag)));renderStock(true);return;
  }
  if(data.assign){choose(current.id,data.assign,data.rank);return}
- if(data.pick){close();choose(+data.pick,data.who,data.rank);return}
+ if(data.pick){
+  // Scegliere una riga di «Aggiungi» non deve mai togliere una voce già inserita da un'altra scheda.
+  close();
+  if(of(+data.pick,data.who)?.rank!==data.rank)choose(+data.pick,data.who,data.rank);
+  return;
+ }
  const z=el.closest('[data-zone]');if(z)picker(z.dataset.who,z.dataset.zone);
 });
 $('#file').addEventListener('change',e=>readFile(e.target.files[0]));
@@ -855,7 +1016,10 @@ $$('[data-icon]').forEach(el=>{el.outerHTML=ico(el.dataset.icon)});
 $$('[data-pic]').forEach(el=>el.src=src(el.dataset.pic));
 $('.mural').style.backgroundImage='url("'+src('banner')+'")';
 $('#psyCount').textContent=psionics.length;
-$('#tier').insertAdjacentHTML('beforeend',[...new Set(normal.map(x=>x.tier))].map(s=>'<option>'+s+'</option>').join(''));
+$('.fund').append(pdc(balance));
+$('.fund').setAttribute('aria-label','Conto del gruppo, '+pdc(balance));
+$('#avail [value=fund]').textContent='Fino a '+pdc(balance);
+$('#tier').insertAdjacentHTML('beforeend',[...new Set(available.map(x=>x.tier))].map(s=>'<option>'+s+'</option>').join(''));
 $('#tagFilters').innerHTML=tags.map(t=>'<button data-tag="'+t+'" aria-pressed="false">'+t+'</button>').join('');
 function poll(){
  if(ready&&sessionKnown&&(state||offline)&&document.visibilityState!=='hidden'&&!pending&&!drag&&!hold)refresh();
@@ -865,5 +1029,9 @@ document.addEventListener('visibilitychange',poll);
 window.addEventListener('online',poll);
 window.addEventListener('focus',poll);
 if(demo)window.addEventListener('storage',e=>{if(e.key==='senzanome:simulazione:v1')poll()});
+const inventory=window.iniziaInventario({
+ api,ico,html,pic,src,person,member,accounts,download,norm,modal,close,dialog,tab,hideTip,report,notify,
+ user:()=>state?.me,ready:()=>ready,mode:()=>mode,blocked:()=>pending||drag||hold
+});
 start();
 })();

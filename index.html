@@ -7,9 +7,13 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://tqjuvkcwgspakfjyqvlp.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Catalogo del Collezionista · I Senza Nome</title>
-<link rel="icon" type="image/png" href="media/tutti.png">
+<link rel="icon" type="image/webp" href="media/tutti.webp">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<link rel="stylesheet" href="stile.css?v=9">
+<link rel="stylesheet" href="stile.css?v=15">
+<link rel="stylesheet" href="inventario.css?v=4">
+<link rel="stylesheet" href="personali.css?v=3">
+<link rel="stylesheet" href="wiki.css?v=7">
+<link rel="stylesheet" href="commenti.css?v=5">
 </head>
 <body>
 <div id="app">
@@ -18,6 +22,11 @@
  <div class="identity"><img data-pic="tutti" alt="" class="seal" draggable="false">
   <div><div class="kicker">I Senza Nome <i></i> Valthes</div><h1>Catalogo del Collezionista</h1></div>
  </div>
+ <nav class="invNav" aria-label="Pagine del gruppo">
+  <a href="#catalogo" aria-current="page"><i data-icon="book"></i>Catalogo</a>
+  <a href="#inventario"><i data-icon="bag"></i>Inventario</a>
+  <a href="#wiki"><i data-icon="library"></i>Wiki</a>
+ </nav>
  <div class="actions">
   <button class="status" id="status" data-act="refresh" title="Aggiorna liste" aria-label="Aggiorna liste"></button>
   <button class="btn iconbtn" data-act="help" aria-label="Come funziona" title="Come funziona"><i data-icon="help"></i></button>
@@ -29,6 +38,8 @@
 <nav class="switch" aria-label="Sezioni">
  <button data-tab="shop" aria-pressed="false"><i data-icon="book"></i>Catalogo</button>
  <button data-tab="lists" aria-pressed="true"><i data-icon="bookmark"></i>Liste <span class="counter" id="mobileCount">0</span></button>
+ <button data-inv="open" aria-pressed="false"><i data-icon="bag"></i>Inventario</button>
+ <button data-inv="wiki" aria-pressed="false"><i data-icon="library"></i>Wiki</button>
 </nav>
 <main data-view="lists">
  <section id="shop" class="panel" aria-labelledby="shopName">
@@ -37,14 +48,14 @@
    <button id="psy" data-act="psy" class="btn psy"><i data-icon="crystal"></i>Psionici <span id="psyCount"></span></button></div>
    <div class="tools">
     <label class="search"><i data-icon="search"></i><input id="query" type="search" autocomplete="off" placeholder="Cerca oggetti, effetti o tag" aria-label="Cerca oggetti, effetti o tag"></label>
-    <div class="select"><select id="sort" aria-label="Ordina oggetti"><option value="low">Prezzo ↑</option><option value="high">Prezzo ↓</option><option value="alpha">Nome A–Z</option><option value="rarity">Rarità ↓</option></select><i data-icon="down"></i></div>
+    <div class="select"><select id="sort" aria-label="Ordina oggetti"><option value="low">Prezzo ↑</option><option value="high">Prezzo ↓</option><option value="alpha">Nome A–Z</option><option value="rarity">Rarità ↓</option></select></div>
     <button class="btn" id="filterButton" data-act="filters" aria-expanded="false" aria-label="Filtri"><i data-icon="sliders"></i><span>Filtri</span><b id="nf"></b></button>
    </div>
    <div id="filters" hidden>
     <div class="options">
-     <label>Sintonia<select id="att"><option value="">Qualsiasi</option><option>Non richiesta</option><option value="yes">Richiesta, di ogni tipo</option><option>Da incantatore</option></select></label>
+     <label>Sintonia<select id="att"><option value="">Qualsiasi</option><option>Non richiesta</option><option value="yes">Richiesta, di ogni tipo</option><option>Da incantatore</option><option>Psionica</option></select></label>
      <label>Fascia<select id="tier"><option value="">Tutte le fasce</option></select></label>
-     <label>Disponibilità<select id="avail"><option value="">Tutti gli oggetti</option><option value="free">Fuori dalle liste</option><option value="saved">Già nelle liste</option><option value="fund">Fino a 2.300 PdC</option></select></label>
+     <label>Disponibilità<select id="avail"><option value="">Tutti gli oggetti</option><option value="free">Fuori dalle liste</option><option value="saved">Già nelle liste</option><option value="fund">Entro il saldo del gruppo</option></select></label>
     </div>
     <div id="tagFilters" class="tags"></div>
     <button class="textbtn" data-act="clear">Azzera filtri e ricerca</button>
@@ -55,7 +66,7 @@
  <section id="lists" class="panel" aria-labelledby="listName">
   <div class="bar">
    <div class="line"><h2 id="listName"><i data-icon="bookmark"></i>Liste dei desideri</h2>
-    <button class="fund" data-act="fund" title="Conto del gruppo" aria-label="Conto del gruppo, 2.300 PdC"><i data-icon="coin"></i>2.300 PdC</button>
+    <button class="fund" data-act="fund" title="Conto del gruppo" aria-label="Conto del gruppo"><i data-icon="coin"></i></button>
    </div>
    <nav id="views" aria-label="Quale lista vedere" hidden>
     <button data-view-mode="shared" aria-pressed="true">Condivisa</button>
@@ -70,6 +81,7 @@
   <div class="scroller" id="boardScroll"><div id="board"></div></div>
  </section>
 </main>
+<section id="inventoryPage" aria-label="Inventario del gruppo" hidden></section>
 </div>
 <noscript>Attiva JavaScript per consultare il catalogo e compilare le liste.</noscript>
 <div id="overlay" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" tabindex="-1"></section></div>
@@ -79,7 +91,14 @@
 <script src="config.js"></script>
 <script src="supabase-2.120.1.js"></script>
 <script src="dati.js"></script>
-<script src="archivio.js?v=9"></script>
-<script src="catalogo.js?v=9"></script>
+<script src="webp.js?v=1"></script>
+<script src="archivio-personale.js?v=3"></script>
+<script src="archivio.js?v=19"></script>
+<script src="foto-commenti.js?v=2"></script>
+<script src="commenti.js?v=4"></script>
+<script src="wiki.js?v=7"></script>
+<script src="personali.js?v=3"></script>
+<script src="inventario.js?v=10"></script>
+<script src="catalogo.js?v=19"></script>
 </body>
 </html>
