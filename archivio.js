@@ -15,7 +15,12 @@ window.apriArchivio = function (pg, allowed, accounts) {
       return {type:'disabled'};
     }
     const prefix = 'sn-' + new URL(url).hostname + '-';
-    const storageKey = prefix + location.pathname.replace(/\/index\.html$/i, '/');
+    // I due indirizzi Pages condividono la sessione originale anche durante
+    // la rinomina. Le altre applicazioni sullo stesso dominio restano isolate.
+    const sessionPath = location.origin === 'https://salvatoremuro.github.io'
+      ? location.pathname.replace(/^\/(?:senza-nome-dnd|catalogo-senza-nome)(?:\/(index\.html)?)?$/, '/catalogo-senza-nome/$1')
+      : location.pathname;
+    const storageKey = prefix + sessionPath.replace(/\/index\.html$/i, '/');
     function available(name) {
       try {
         const store = window[name];
@@ -32,7 +37,7 @@ window.apriArchivio = function (pg, allowed, accounts) {
     const migrated = storageKey + '-migrated';
     if (shared && tab) {
       try {
-        const legacyKey = prefix + location.pathname;
+        const legacyKey = prefix + sessionPath;
         const previous = tab.getItem(legacyKey);
         if (previous && !shared.getItem(migrated) && !shared.getItem(storageKey)) {
           shared.setItem(storageKey, previous);

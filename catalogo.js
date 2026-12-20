@@ -2,7 +2,7 @@
 'use strict';
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const items=window.OGGETTI, prices=new Intl.NumberFormat('it-IT',{useGrouping:'always'});
-const src=id=>'media/'+id+'.webp';
+const src=id=>'media/'+id+'.webp'+(id==='rowan'||id==='benn'?'?v=2':'');
 const people=[
  {id:'shinkei',short:'Shinkei',name:'Shinkei Ma',job:'Guerriero · Samurai',gear:'Combatte con Ryusui e Shizuku. Custodisce la borsa conservante del gruppo da 20 kg.'},
  {id:'arwen',short:'Arwen',name:'Arwen Undómiel',job:'Maga · Bladesinger',gear:'Stocco +1.',pet:['rowan','Rowan','Fenice, compagno di Arwen.']},
@@ -397,7 +397,7 @@ function renderBoard(){
 function profile(c){
  if(c.id==='dm')return '<div class="profile">'+pic('dm')+'<div><div class="eyebrow">Dungeon Master</div><h3>Il Collezionista</h3><div>XV titolare del museo di Valthes</div></div></div><div class="profiletext">Nella Condivisa puoi suggerire oggetti ai quattro giocatori. Nella Personale puoi fare le tue scelte per ciascun personaggio e per Tutti.</div>';
  return '<div class="profile">'+pic(c.id)+'<div><div class="eyebrow">'+(c.id==='tutti'?'Gruppo':'Livello 9')+'</div><h3>'+c.name+'</h3><div>'+c.job+'</div></div></div><div class="profiletext">'+(c.id==='tutti'?'':'<span class="eyebrow">Equipaggiamento</span>')+c.gear+'</div>'+
- (c.pet?'<div class="companion">'+pic(c.pet[0])+'<div><b>'+c.pet[1]+'</b><div class="small">'+c.pet[2]+'</div></div></div>':'');
+ (c.pet?'<div class="companion"><span class="companionPic">'+pic(c.pet[0])+'</span><div><b>'+c.pet[1]+'</b><div class="small">'+c.pet[2]+'</div></div></div>':'');
 }
 function detail(x,preview=false){
  const title=preview?'<div class="hero">'+pic(x.id)+'</div>':'<button class="hero" data-act="zoom" aria-label="Ingrandisci illustrazione">'+pic(x.id)+ico('zoom')+'</button>';

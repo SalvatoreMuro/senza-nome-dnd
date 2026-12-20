@@ -19,11 +19,14 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
  const bookHref=(b,p=b.first)=>'#wiki/fonte/'+b.id+'/'+p;
  const portraits={shinkei:'shinkei',arwen:'arwen',tharok:'tharok',greytsch:'greytsch',bennson:'benn',rowan:'rowan',collezionista:'dm',senzanome:'tutti'};
  const plates={'echi-oscuri':'echi','gilda-avventurieri':'gilda','regno-di-nessuno':'nessuno',s1:'mastino',s2:'mastino',s4:'velociraptor',s5:'tirannosauro',s6:'deinonychus',s7:'caelith',s9:'barbarossa'};
- const image=(key,cls='')=>'<img data-wpic="'+html(key)+'" alt="" class="'+cls+'">';
+ const image=(key,cls='')=>'<img data-wpic="'+html(key)+'" alt="" class="'+cls+'" decoding="async">';
  const hasArt=id=>Object.hasOwn(data.art,id)||Object.hasOwn(portraits,id);
+ const interpreted=key=>data.interpretedArt?.includes(key);
+ const artNote=id=>'<small class="wkArtNote" id="'+id+'">Interpretazione grafica basata sulla descrizione del Pantheon. I dossier non includono un’illustrazione ufficiale.</small>';
  function illustrate(el){
   for(const img of el.querySelectorAll('img[data-wpic]:not([src])')){
    const k=img.dataset.wpic;
+   if(img.closest('.wkPrint,.wkThumb'))img.loading='lazy';
    if(Object.hasOwn(portraits,k))img.src=src(portraits[k]);
    else if(hasArt(k))img.src=data.art[k];
    else img.remove();
@@ -35,7 +38,7 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   if(mode()==='invWikiArt')close();
   if(data)root.replaceChildren();
   data=entries=books=all=sessions=pages=null;
-  activeGallery=[];
+  activeGallery=[];albums=null;
   scope=query=lastHash=returnTo='';limit=24;searchFrom='#wiki';
  }
  function start(fresh){
@@ -46,11 +49,15 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   books=new Map(data.books.map(b=>[b.id,b]));
   entries=new Map(data.entries.map(e=>[e.id,e]));
   sessions=data.entries.filter(e=>e.category==='Sessioni');
-  const index=(title,body,more)=>({name:norm(title),body,terms:norm([title,body,more].join(' '))});
+  const index=(title,body,more)=>{
+   const name=norm(title),content=norm(body);
+   return {name,body,content,terms:[name,content,norm(more)].join(' ')};
+  };
+  const captions=pics=>(pics||[]).map(([,caption])=>caption).join(' ');
   all=data.entries.map(e=>({e,...index((e.category==='Sessioni'?label(e.id)+' ':'')+e.title,
    [e.intro,...e.sections.flatMap(s=>[s.title,s.text,...(s.forms||[]).flat()])].join(' '),
-   [e.category,origin(e),e.profile?.role,...(aliases[e.id]||[])].join(' '))}));
-  pages=data.books.flatMap(b=>b.pages.map((t,i)=>({b,p:b.first+i,...index(b.title,t,b.sub)})));
+   [e.category,origin(e),e.profile?.role,captions(e.tavole),captions(e.profile?.gallery),...(aliases[e.id]||[])].join(' '))}));
+  pages=data.books.flatMap(b=>b.pages.map((t,i)=>({b,p:b.first+i,...index(b.title,t,b.sub+' '+captions(b.tavole?.[b.first+i]))})));
   comments.start(data,label);
   route();
  }
@@ -71,7 +78,8 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
    item('library','#wiki/fonti','Biblioteca',books.size)+'</nav>';
  }
  function cover(b){
-  return '<a class="wkCover wkBook-'+b.id+'" href="'+bookHref(b)+'">'+(hasArt(b.id)?image(b.id):'<span class="wkGlyph">'+icon('library')+'</span>')+
+  const key=b.id==='miralune'?'atl-miralune':b.id;
+  return '<a class="wkCover wkBook-'+b.id+'" href="'+bookHref(b)+'">'+(hasArt(key)?image(key):'<span class="wkGlyph">'+icon('library')+'</span>')+
    '<span class="wkPages">'+ico('book')+b.pages.length+' pagine</span><strong>'+html(b.title)+'</strong></a>';
  }
  function chapter(e){
@@ -82,7 +90,8 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
    '<div class="wkShelf">'+['echi','vaelis','thalassar','gilda'].map(k=>cover(books.get(k))).join('')+'</div>'+
    '<div class="wkColumns"><div>'+head('Ultime sessioni',link('#wiki/c/sessioni','Cronologia'))+
    sessions.slice(-4).reverse().map(chapter).join('')+'</div><div>'+head('I Senza Nome',link('#wiki/senzanome','Il gruppo'))+
-   '<div class="wkParty">'+['shinkei','arwen','greytsch','tharok'].map(k=>'<a href="#wiki/'+k+'">'+image(k)+'<span>'+html(entries.get(k).title)+'</span>'+icon('chev')+'</a>').join('')+'</div></div></div>';
+   '<div class="wkParty">'+['shinkei','arwen','greytsch','tharok'].map(k=>'<a href="#wiki/'+k+'">'+image(k)+'<span>'+html(entries.get(k).title)+'</span>'+icon('chev')+'</a>').join('')+'</div></div></div>'+
+   (data.maps?.length?'<section class="wkMaps">'+head('Carte di Elaris')+atlas(data.maps,'Carte geografiche')+'</section>':'');
  }
  function library(){
   return head('Biblioteca')+'<p class="wkInfo">'+books.size+' dossier · '+pages.length+' pagine trascritte. I numeri di pagina seguono i PDF originali.</p><div class="wkLibrary">'+
@@ -101,13 +110,16 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   const {e,b,p}=x;
   const title=e?e.title:b.title;
   const plate=e?.plate||b?.plates?.[p];
-  const people=e?.portraits||b?.portraits?.[p];
+  const people=e?.portraits||b?.portraits?.[p]||b?.symbols?.[p];
+  const pictures=e?.tavole||b?.tavole?.[p]||[];
+  const matched=words.length&&pictures.find(([,name])=>words.every(w=>norm(name).includes(w)));
   const match=words.length&&people?.find(([,name])=>words.every(w=>norm(name).includes(w)));
-  const key=plate?.[0]||match?.[0]||(e?(plates[e.id]||(hasArt(e.id)?e.id:e.profile?.gallery[0]?.[0])):'')||
+  const key=plate?.[0]||match?.[0]||matched?.[0]||(e?(plates[e.id]||(hasArt(e.id)?e.id:e.profile?.gallery[0]?.[0])):'')||pictures[0]?.[0]||
    (b||e.id.startsWith('cattedra-di-')||e.id==='accademia-di-miralune'?people?.[0]?.[0]:'');
   const sub=e?(e.category==='Sessioni'?label(e.id):e.category+' · '+origin(e)):'Dossier · Pagina '+p;
-  return '<a class="wkRow" href="'+(e?'#wiki/'+e.id:bookHref(b,p))+'"><span class="wkThumb'+(plate?' wkPlateThumb':'')+'">'+(hasArt(key)?image(key):icon(e?e.category:'book'))+'</span><div><small>'+html(sub)+'</small><h3>'+html(title)+'</h3><p>'+
-    (words.length||b?excerpt(x.body,words):html(e.intro))+'</p></div>'+icon('chev')+'</a>';
+  const hint=interpreted(key)?' · <span class="wkArtHint">Simbolo interpretato</span>':'';
+  return '<a class="wkRow" href="'+(e?'#wiki/'+e.id:bookHref(b,p))+'"><span class="wkThumb'+(plate?' wkPlateThumb':'')+'">'+(hasArt(key)?image(key):icon(e?e.category:'book'))+'</span><div><small>'+html(sub)+hint+'</small><h3>'+html(title)+'</h3><p>'+
+    (words.length||b?excerpt(matched?matched[1]+' · '+x.body:x.body,words):html(e.intro))+'</p></div>'+icon('chev')+'</a>';
  }
  function list(cat){
   if(cat==='Sessioni')return head('Cronologia')+sessions.map(chapter).join('');
@@ -116,7 +128,15 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
  }
  function search(){
   const q=norm(query),words=q?q.split(' '):[];
-  const score=x=>!words.length?0:(x.name===q?100:x.name.startsWith(q)?45:x.name.includes(q)?28:0)+words.filter(w=>x.name.includes(w)).length*5+(x.e?10:0);
+  const score=x=>{
+   // Il titolo di un libro dà precedenza alla copertina. Le pagine successive
+   // rimangono reperibili senza oscurare i passi pertinenti di altri dossier.
+   const title=(x.e||x.p===x.b.first)?x.name:'';
+   if(title===q)return x.e?110:100;
+   if(x.e?.aliases?.some(a=>norm(a)===q))return 90;
+   const heading=title.startsWith(q)?45:title.includes(q)?28:0;
+   return heading+words.filter(w=>title.includes(w)).length*5+(x.e?10:0)+(x.content.includes(q)?15:0);
+  };
   const hits=q?[...all,...pages].filter(x=>(!scope||(x.e?.scope||'dossier')===scope)&&words.every(w=>x.terms.includes(w))).sort((a,b)=>score(b)-score(a)):[];
   return '<div class="wkHead"><h3 aria-live="polite">'+hits.length+(hits.length===1?' risultato':' risultati')+'</h3><div class="wkScopes">'+
    [['','Tutto'],['sessioni','Sessioni'],['dossier','Dossier']].map(([s,name])=>'<button data-wscope="'+s+'" aria-pressed="'+(s===scope)+'">'+name+'</button>').join('')+
@@ -140,7 +160,8 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   'calien-dhor':['Calien'],'maelis-veyran':['Veyran'],
   kragmor:['Kragmor','Bastione di Namerat'],'lanterna-68':['lanterna 68'],senzanome:['Senza Nome'],
   'cuore-del-kraken':['Cuore del Kraken'],araldo:['Araldo di Neraktul'],
-  collezionista:['Collezionista'],'museo-di-valthes':['museo di Valthes'],
+  collezionista:['Collezionista'],'museo-di-valthes':['museo di Valthes','museo del Collezionista','palazzo del Collezionista'],
+  katashiro:['Katashiro','uomo dalle mani fredde','giovane incontrato nella radura'],matrona:['matrona'],'bestia-sei-zampe':['bestia a sei zampe','creatura a sei zampe'],
   'echi-oscuri':['Echi Oscuri'],'gilda-avventurieri':['Gilda degli Avventurieri'],
   'cacciatori-di-echi':['cacciatori di Echi']
  };
@@ -152,7 +173,7 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
    if(other.id===e.id||other.category==='Sessioni'||folklore(other))continue;
    if(e.scope==='dossier'&&(other.scope!=='dossier'||!e.sources.some(a=>other.sources.some(b=>a.split(':')[0]===b.split(':')[0]))))continue;
    if(e.scope==='sessioni'&&['arken-terre','aioneth','aioneth-terre'].includes(other.id))continue;
-   for(const name of [other.title,...(aliases[other.id]||[])]){
+   for(const name of [other.title,...(aliases[other.id]||[]),...(other.aliases||[])]){
     if(/^[\p{L}\d ’'-]+$/u.test(name)&&!names.has(name.toLowerCase()))names.set(name.toLowerCase(),other.id);
    }
   }
@@ -171,7 +192,8 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   };
  }
  function face(e){
-  const key=hasArt(e.id)?e.id:e.profile?.gallery[0]?.[0]||e.plate?.[0];
+  if(e.id==='bennson'&&hasArt('figura-greytsch'))return '<span class="wkFacePic">'+image('figura-greytsch','wkBennson')+'</span>';
+  const key=hasArt(e.id)?e.id:e.profile?.gallery[0]?.[0]||e.plate?.[0]||e.tavole?.[0]?.[0];
   if(key)return '<span class="wkFacePic">'+image(key)+'</span>';
   return '<span class="wkInitial" aria-hidden="true">'+html(e.title[0])+'</span>';
  }
@@ -181,7 +203,9 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   return '<a href="#wiki/'+who.id+'">'+face(who)+'<span><b>'+html(who.title)+'</b><small>'+html(caption)+'</small></span>'+icon('chev')+'</a>';
  }
  function artButton([key,label],i=0){
-  return '<button class="wkPrint" data-wart="'+i+'" aria-haspopup="dialog" aria-label="Ingrandisci · '+html(label)+'">'+image(key)+'<span>'+html(label)+ico('zoom')+'</span></button>';
+  const note=interpreted(key)?'wkArtNote-'+i:'';
+  return '<button class="wkPrint" data-wart="'+i+'" aria-haspopup="dialog" aria-label="Ingrandisci · '+html(label)+'"'+
+   (note?' aria-describedby="'+note+'"':'')+'>'+image(key)+'<span>'+html(label)+ico('zoom')+'</span></button>'+(note?artNote(note):'');
  }
  const plateCard=plate=>'<aside class="wkPlate">'+artButton(plate)+'</aside>';
  function gallery(e){
@@ -189,9 +213,9 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   const paired=e.profile.gallery.some(([key])=>key.startsWith('lama-'));
   return '<aside class="wkGallery'+(paired?' wkPaired':'')+'" aria-label="Galleria di '+html(e.title)+'">'+e.profile.gallery.map(artButton).join('')+'</aside>';
  }
- function peopleStrip(people){
+ function peopleStrip(people,label='Ritratti'){
   if(!people?.length)return '';
-  return '<aside class="wkPeople" aria-label="Ritratti">'+people.map(([key,name,id],i)=>
+  return '<aside class="wkPeople" aria-label="'+html(label)+'">'+people.map(([key,name,id],i)=>
    '<div>'+artButton([key,name],i)+(id&&entries.has(id)?'<a href="#wiki/'+id+'" aria-label="Scheda di '+html(name)+'">Scheda '+icon('next')+'</a>':'')+'</div>'
   ).join('')+'</aside>';
  }
@@ -224,7 +248,28 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
    gallery(e)+'<div class="wkStory">'+story+'</div></div>'+refs+
    '<footer><h4>'+(roster===core?'I Senza Nome e i loro compagni':'Altri personaggi')+'</h4><nav class="wkRoster">'+links+'</nav></footer></div></article>';
  }
- let slide=0,activeGallery=[];
+ let slide=0,activeGallery=[],albums=null;
+ function atlas(pictures,label='Illustrazioni',layout=''){
+  if(!pictures?.length)return '';
+  const cards=pictures.map(pic=>artButton(pic,activeGallery.indexOf(pic))).join('');
+  return '<aside class="wkAtlas '+layout+'" aria-label="'+html(label)+'">'+cards+'</aside>';
+ }
+ const albumNames={sale:'Sale',dipinti:'Dipinti',ritratti:'Collezionisti'};
+ function selectAlbum(name){
+  activeGallery=albums.get(name);
+  const hint=name==='ritratti'?'I tre ritratti senza numero sono identificati dal soggetto. La loro posizione nella successione è incerta.':
+   name==='dipinti'?'Le didascalie descrivono le opere quando non se ne conosce il titolo.':'';
+  return (hint?'<small class="wkArtNote">'+hint+'</small>':'')+atlas(activeGallery,albumNames[name],'wkAlbum-'+name);
+ }
+ function museum(pictures){
+  albums=new Map(Object.keys(albumNames).map(k=>[k,pictures.filter(pic=>pic[2]===k)]));
+  const words=norm(query).split(' ').filter(Boolean);
+  const current=pictures.find(([,name])=>words.every(w=>norm(name).includes(w)))?.[2]||'sale';
+  const controls=[...albums].map(([key,pics])=>'<button data-walbum="'+key+'" aria-controls="wkExhibit" aria-pressed="'+(current===key)+'">'+albumNames[key]+' <small>'+pics.length+'</small></button>').join('');
+  return '<section class="wkMuseum" tabindex="-1" aria-label="Galleria del museo"><div class="wkOver">Galleria del museo</div>'+
+   '<div class="wkAlbums" role="group" aria-label="Sezione della galleria">'+controls+'</div>'+
+   '<div id="wkExhibit">'+selectAlbum(current)+'</div></section>';
+ }
  function showArt(idx){
   const gallery=activeGallery;
   if(!gallery?.length||!Number.isInteger(idx))return;
@@ -233,7 +278,9 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   const control=(n,k,txt)=>'<button data-wslide="'+n+'" aria-label="'+txt+'">'+icon(k)+'</button>';
   const bar='<div class="wkTools">'+(gallery.length>1?control(-1,'back','Immagine precedente')+'<span>'+(slide+1)+' / '+gallery.length+'</span>'+control(1,'next','Immagine successiva'):'')+
    '<button data-wzoom aria-pressed="false">'+ico('zoom')+'<span>Ingrandisci</span></button></div>';
-  modal('invWikiArt',title,'<div class="wkStage" tabindex="0" aria-label="'+html(title)+'">'+image(key)+'</div>'+bar,'wkViewer');
+  const note=interpreted(key)?'wkStageNote':'';
+  modal('invWikiArt',title,'<div class="wkStage" tabindex="0" aria-label="'+html(title)+'"'+(note?' aria-describedby="'+note+'"':'')+'>'+
+   image(key)+'</div>'+(note?artNote(note):'')+bar,'wkViewer');
   illustrate(dialog);
   dialog.querySelector('.wkStage img').alt=title;
  }
@@ -263,17 +310,117 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   const chapterId=sessions.indexOf(e);
   const key=plates[e.id]||e.id;
   const group=e.category==='Sessioni';
-  const photos=e.plate?plateCard(e.plate):hasArt(key)?image(key,Object.hasOwn(portraits,key)||['barbarossa','valder'].includes(key)?'wkPortrait':'wkScene'):'';
+  const pictures=e.tavole||[],hasAlbums=pictures.some(pic=>pic[2]);
+  const inset=pictures.length&&!e.plate&&!hasAlbums&&e.id!=='lanterna-di-contenimento';
+  const photos=e.plate?plateCard(e.plate):inset?'<aside class="wkInset">'+artButton(pictures[0],activeGallery.indexOf(pictures[0]))+'</aside>':
+   !pictures.length&&hasArt(key)?image(key,Object.hasOwn(portraits,key)||['barbarossa','valder'].includes(key)?'wkPortrait':'wkScene'):'';
   const refs=group?'':'<footer><h4>Fonti</h4><div class="wkSources">'+e.sources.map(source).join('')+'</div></footer>';
   const related=group?all.filter(x=>x.e.category!=='Sessioni'&&x.e.sources.includes(e.id)):[];
   const prose=makeProse(e);
   if(e.profile)return bio(e,prose,refs);
-  return '<article class="wkArticle'+(e.plate?' wkIllustrated':'')+'">'+back(categoryHref(e.category),group?'Cronologia':e.category)+comments.button(e.id)+
+  const extra=hasAlbums?museum(pictures):atlas(inset?pictures.slice(1):pictures);
+  return '<article class="wkArticle'+(e.plate||inset?' wkIllustrated':'')+'">'+back(categoryHref(e.category),group?'Cronologia':e.category)+comments.button(e.id)+
    '<div class="wkPaper"><div class="wkOver">'+html(group?label(e.id):e.category+' · '+origin(e))+'</div>'+photos+'<h2>'+html(e.title)+'</h2><p class="wkLead">'+prose(e.intro)+'</p>'+
-   e.sections.map(s=>'<h3>'+html(s.title)+'</h3><p>'+prose(s.text)+'</p>').join('')+peopleStrip(e.portraits)+refs+
+   (hasAlbums?'<button class="wkMuseumLink" data-wmuseum>Vai alla galleria · '+pictures.length+' immagini '+ico('down')+'</button>':'')+
+   e.sections.map(s=>'<h3>'+html(s.title)+'</h3><p>'+prose(s.text)+'</p>').join('')+peopleStrip(e.portraits)+extra+refs+
    (related.length?'<footer><h4>Voci che citano questa sessione</h4><div class="wkSources">'+related.map(x=>'<a href="#wiki/'+x.e.id+'">'+html(x.e.title)+'</a>').join('')+'</div></footer>':'')+
    '</div>'+(group?'<div class="wkPager">'+(chapterId?previous('#wiki/'+sessions[chapterId-1].id,label(sessions[chapterId-1].id)):'<span></span>')+
     (chapterId<sessions.length-1?link('#wiki/'+sessions[chapterId+1].id,label(sessions[chapterId+1].id)):'')+'</div>':'')+'</article>';
+ }
+ // Ogni riga conserva le proprie parole e il suo a capo. Le continuazioni
+ // tipografiche del PDF restano nello stesso paragrafo anche su schermi stretti.
+ const parts={
+  T:['h3','wkPageTitle'],S:['p','wkSubtitle'],K:['div','wkRubric'],
+  H:['h4','wkSectionTitle'],L:['div','wkField'],C:['p','wkCaption'],
+  P:['p','wkParagraph'],Q:['blockquote','wkQuote'],F:['div','wkFolio'],
+  R:['div','wkRecord'],A:['div','wkTableTitle'],I:['div','wkContentsLine']
+ };
+ function bookTable(rows,widths,mark){
+  const cells=rows.map(({text},i)=>{
+   let start=0;
+   const words=text.match(/\S+\s*/g);
+   const fields=widths[i].map(count=>{
+    const value=words.slice(start,start+count).join('');
+    start+=count;
+    return value;
+   });
+   return [...fields,words.slice(start).join('')];
+  });
+  const row=(values,i)=>'<tr>'+values.map((value,j)=>{
+   const field=i&&j?'td':'th',attr=i&&j?'data-label="'+html(cells[0][j].trim())+'"':'scope="'+(i?'row':'col')+'"';
+   return '<'+field+' '+attr+'><span>'+mark(value)+'</span></'+field+'>';
+  }).join('')+'</tr>';
+  return '<div class="wkSheet"><table><thead>'+row(cells[0],0)+'</thead>\n<tbody>'+
+   cells.slice(1).map((cells,i)=>row(cells,i+1)).join('\n')+'</tbody></table></div>';
+ }
+ function contentsLine(b,text,mark){
+  // Gli indici di Vaelis e dei chierici stampano il numero su lati opposti.
+  const last=text.match(/^(.+?)( \.{3,} )(\d+)$/);
+  const first=text.match(/^((?:\. )*)(\d+)( .+)$/);
+  if(!last&&!first)return mark(text);
+  const page=Number(last?last[3]:first[2]);
+  if(!b.pages[page-b.first])return mark(text);
+  const dots=s=>'<span class="wkLeaders" aria-hidden="true">'+html(s)+'</span>';
+  const num=s=>'<b>'+mark(s)+'</b>';
+  const line=last?'<span>'+mark(last[1])+'</span>'+dots(last[2])+num(last[3]):
+   dots(first[1])+num(first[2])+'<span>'+mark(first[3])+'</span>';
+  return '<a href="'+bookHref(b,page)+'"'+(first?.[1]?' class="wkIndented"':'')+'>'+line+'</a>';
+ }
+ function readText(b,i,mark){
+  const page=b.first+i,layout=b.layout?.[i],columns=b.columns?.[page];
+  const blocks=[];
+  b.pages[i].split('\n').forEach((text,n)=>{
+   const role=layout?.[n]||(n===0?'T':'P');
+   if(role==='+'&&blocks.length)blocks.at(-1).text+='\n'+text;
+   else blocks.push({role,text,cut:b.fields?.[page]?.[n]});
+  });
+  function compose(items){
+   const out=[];
+   for(let j=0;j<items.length;j++){
+    const {role,text,cut}=items[j];
+    if(role==='A'&&columns){
+     out.push(bookTable(items.slice(j,j+columns.length),columns,mark));
+     j+=columns.length-1;
+    }else if(role==='B'){
+     const list=[];
+     while(items[j]?.role==='B'){
+      const line=items[j].text,bullet=line.match(/^[•◆-]\s/);
+      list.push('<li>'+(bullet?'<span aria-hidden="true">'+html(bullet[0])+'</span>'+mark(line.slice(2)):mark(line))+'</li>');
+      j++;
+     }
+     j--;
+     out.push('<ul class="wkBookList">'+list.join('\n')+'</ul>');
+    }else if(role==='L'&&items[j+1]?.role==='P'&&items[j+2]?.role==='L'){
+     const pairs=[];
+     while(items[j]?.role==='L'&&items[j+1]?.role==='P'){
+      pairs.push('<div><dt>'+mark(items[j].text)+'</dt>\n<dd>'+mark(items[j+1].text)+'</dd></div>');
+      j+=2;
+     }
+     j--;
+     out.push('<dl class="wkFacts">'+pairs.join('\n')+'</dl>');
+    }else{
+     const [tag,cls]=parts[role]||parts.P;
+     let value=mark(text);
+     if(role==='I')value=contentsLine(b,text,mark);
+     if(role==='R'&&cut)value='<strong>'+mark(text.slice(0,cut))+'</strong><span>'+mark(text.slice(cut))+'</span>';
+     if(role==='H'&&text.includes('↔')){
+      const tone=text.match(/ [\p{Lu} ]{4,}$/u);
+      if(tone)value=mark(text.slice(0,tone.index))+'<span class="wkQualifier">'+mark(tone[0])+'</span>';
+     }
+     if(role==='K')value='<span>'+value+'</span>';
+     out.push('<'+tag+' class="'+cls+'">'+value+'</'+tag+'>');
+    }
+   }
+   return out.join('\n');
+  }
+  // Nella Guida per chierici una divinità può iniziare a metà pagina.
+  // Il simbolo deve affiancare il nome a cui appartiene.
+  const start=b.id==='chierici'&&b.plates?.[page]?blocks.findLastIndex(x=>x.role==='T'):-1;
+  if(start>0){
+   const before=compose(blocks.slice(0,start)),rest=compose(blocks.slice(start));
+   return '<div class="wkText wkSplit"><div class="wkBefore">'+before+'</div>\n<div class="wkAfter">'+rest+'</div></div>';
+  }
+  return '<div class="wkText">'+compose(blocks)+'</div>';
  }
  function readBook(b,n){
   const i=Number.isInteger(n)&&n>=b.first&&n<b.first+b.pages.length?n-b.first:0,p=i+b.first;
@@ -281,19 +428,14 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   const pager='<div class="wkPager">'+step(-1,'Pagina precedente')+'<select aria-label="Pagina nel dossier" data-wpage="'+b.id+'">'+b.pages.map((_,j)=>'<option value="'+(j+b.first)+'" '+(i===j?'selected':'')+'>Pagina '+(j+b.first)+' di '+(b.first+b.pages.length-1)+'</option>').join('')+'</select>'+step(1,'Pagina successiva')+'</div>';
   const references=all.filter(x=>x.e.sources.some(s=>s.startsWith(b.id+':')));
   const directory=references.length?'<details class="wkDirectory"><summary>Voci tratte dal dossier ('+references.length+')</summary><div class="wkSources">'+references.map(({e})=>'<a href="#wiki/'+e.id+'">'+html(e.title)+'</a>').join('')+'</div></details>':'';
-  const lines=b.pages[i].split('\n');
   const words=norm(query).split(' ').filter(Boolean);
   const mark=t=>!words.length?html(t):t.split(/([\p{L}\d+]+)/gu).map(w=>words.some(a=>norm(w).includes(a))?'<mark>'+html(w)+'</mark>':html(w)).join('');
-  const text=lines.map((s,j)=>{
-   const part=mark(s);
-   if(s===String(p)&&j===lines.length-1)return '<span class="wkFolio">'+part+'</span>';
-   if(s.length<100&&s===s.toUpperCase()&&/\p{L}{2}/u.test(s))return '<strong>'+part+'</strong>';
-   return part;
-  }).join('\n');
-  const body='<div class="wkText">'+text+'</div>';
+  const body=readText(b,i,mark);
   const illustrated=b.plates?.[p]?'<div class="wkIllustratedPage">'+plateCard(b.plates[p])+body+'</div>':
-   b.portraits?.[p]?'<div class="wkPortraitPage">'+peopleStrip(b.portraits[p])+body+'</div>':body;
-  return '<article class="wkArticle wkReader">'+back('#wiki/fonti','Biblioteca')+comments.button('fonte/'+b.id+'/'+p)+'<div class="wkPaper"><div class="wkOver">Dossier · Trascrizione</div><h2>'+html(b.title)+'</h2><span class="wkSub">'+html(b.sub)+'</span>'+directory+pager+illustrated+(b.pages[i].length>600?pager:'')+'</div></article>';
+   b.portraits?.[p]?'<div class="wkPortraitPage">'+peopleStrip(b.portraits[p])+body+'</div>':
+   b.symbols?.[p]?body+peopleStrip(b.symbols[p],'Simboli sacri'):body;
+  const pictures=b.tavole?.[p];
+  return '<article class="wkArticle wkReader">'+back('#wiki/fonti','Biblioteca')+comments.button('fonte/'+b.id+'/'+p)+'<div class="wkPaper"><div class="wkOver">Dossier · Trascrizione</div><h2>'+html(b.title)+'</h2><span class="wkSub">'+html(b.sub)+'</span>'+directory+pager+illustrated+atlas(pictures)+(b.pages[i].length>600||pictures?.length?pager:'')+'</div></article>';
  }
  function jumpChapter(id){
   if(id!=='battaglia'&&!/^[1-9]\d*$/.test(id))return false;
@@ -319,9 +461,11 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   }
   const page=b&&Number(n)>=b.first&&Number(n)<b.first+b.pages.length&&Number.isInteger(Number(n))?Number(n):b?.first;
   const plate=e?.plate||b?.plates?.[page];
-  activeGallery=e?.profile?.gallery||e?.portraits||b?.portraits?.[page]||(plate?[plate]:[]);
+  const primary=e?.profile?.gallery||e?.portraits||b?.portraits?.[page]||b?.symbols?.[page]||(plate?[plate]:[]);
   const searching=key==='cerca'&&query;
   const home=!cat&&!e&&!b&&!searching&&!['voci','fonti','commenti'].includes(key);
+  albums=null;
+  activeGallery=[...primary,...(e?.tavole||b?.tavole?.[page]||(home&&data.maps)||[])];
   if(hash!==lastHash){
    if(e||b){if(lastHash==='#wiki/cerca'||lastHash==='#wiki/commenti')returnTo=lastHash}
    else if(!searching){returnTo='';scope=query='';limit=24}
@@ -373,6 +517,19 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   }
   const btn=ev.target.closest('button');
   if(!btn)return;
+  if(btn.hasAttribute('data-wmuseum')){
+   const section=$('.wkMuseum');
+   section.focus({preventScroll:true});
+   section.scrollIntoView?.({block:'start'});
+   return;
+  }
+  if(albums?.has(btn.dataset.walbum)){
+   for(const tab of root.querySelectorAll('[data-walbum]'))tab.setAttribute('aria-pressed',String(tab===btn));
+   const exhibit=$('#wkExhibit');
+   exhibit.innerHTML=selectAlbum(btn.dataset.walbum);
+   illustrate(exhibit);
+   return;
+  }
   if(btn.hasAttribute('data-wart')){showArt(Number(btn.dataset.wart));return}
   if(btn.hasAttribute('data-wclear')){clearSearch();$('#wkQuery').focus()}
   if(btn.hasAttribute('data-wscope')){scope=btn.dataset.wscope;limit=24;results();$('[data-wscope="'+scope+'"]').focus({preventScroll:true})}

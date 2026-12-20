@@ -201,7 +201,7 @@ kbd{font:550 11px/1.4 -apple-system,sans-serif;background:#272c39;border-radius:
 .assignbox p,.small{font-size:12px;line-height:1.5;color:var(--dim)}
 .assign{gap:6px;border-bottom:1px solid #ffffff10;padding:10px 0}
 .assign:last-child{border-bottom:0;padding-bottom:0}
-.assign img,.pickrow img,.companion img{width:32px;height:32px;border-radius:50%;border:1px solid #8a7251;background:#080b12}
+.assign img,.pickrow img,.companionPic{width:32px;height:32px;border-radius:50%;border:1px solid #8a7251;background:#080b12}
 .assign b{font-size:13px;margin-right:auto}
 .rank{color:var(--color);border:1px solid var(--edge);background:var(--wash);padding:7px 8px;display:flex;align-items:center;gap:4px;justify-content:center;min-height:35px;font-size:12px;border-radius:6px;font-weight:600}
 .rank svg{width:14px;height:14px}
@@ -225,7 +225,8 @@ kbd{font:550 11px/1.4 -apple-system,sans-serif;background:#272c39;border-radius:
 .profile h3{margin:4px 0;font-size:22px}
 .profiletext{border-top:1px solid #ffffff1c;padding-top:13px}
 .companion{margin-top:14px;gap:10px;border:1px solid #333e4c;background:#0d121975;border-radius:8px;padding:10px}
-.companion img{height:42px;width:42px}
+.companionPic{height:42px;width:42px;flex:none;overflow:hidden}
+.companionPic img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
 .companion b{display:block;color:var(--cream)}
 .profiletext .eyebrow{display:block;margin-bottom:4px}
 .choices{margin-top:12px;max-height:52vh;overflow:auto;overscroll-behavior:contain}
