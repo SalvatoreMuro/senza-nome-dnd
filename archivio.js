@@ -51,8 +51,8 @@ window.apriArchivio = function (pg, allowed, accounts) {
       auth: {persistSession:!!storage, storage:storage || undefined, storageKey, autoRefreshToken:true, detectSessionInUrl:false},
       global: {fetch:(resource, init={})=>{
         if(init.signal || typeof AbortSignal==='undefined' || !AbortSignal.timeout) return fetch(resource,init);
-        // La wiki e gli inventari personali includono le illustrazioni nella risposta.
-        const illustrato=/\/rpc\/(wiki|inventari_personali)(?:\?|$)/.test(resource.url || String(resource));
+        // L'indice della wiki è solo testo. Le tavole viaggiano separatamente.
+        const illustrato=/\/rpc\/(wiki_immagini|inventari_personali)(?:\?|$)/.test(resource.url || String(resource));
         return fetch(resource,{...init,signal:AbortSignal.timeout(illustrato?120000:20000)});
       }}
     });
@@ -131,7 +131,8 @@ window.apriArchivio = function (pg, allowed, accounts) {
       },
       inventory:()=>memberRpc('inventario'),
       personal:(action='read',args={})=>memberRpc('inventari_personali',{p_action:action,p_args:args}),
-      wiki:()=>memberRpc('wiki'),
+      wiki:()=>memberRpc('wiki_indice'),
+      wikiArt:(version,keys)=>memberRpc('wiki_immagini',{p_versione:version,p_chiavi:keys}),
       comments:(action='read',args={})=>memberRpc('commenti_wiki',{p_action:action,p_args:args}),
       async run(action, args = {}) {
         if (action !== 'read') await requireCurrentUser();

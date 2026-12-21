@@ -1,6 +1,6 @@
 'use strict';
 // L'archivio viene fornito solo dopo l'accesso, oppure dal file di prova offline.
-window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comments}){
+window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comments,api,report,reload}){
  const categories=['Sessioni','Personaggi','Luoghi','Fazioni','Creature','Oggetti','Tradizioni','Divinità'];
  const paths={
   indice:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -23,17 +23,98 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
  const hasArt=id=>Object.hasOwn(data.art,id)||Object.hasOwn(portraits,id);
  const interpreted=key=>data.interpretedArt?.includes(key);
  const artNote=id=>'<small class="wkArtNote" id="'+id+'">Interpretazione grafica basata sulla descrizione del Pantheon. I dossier non includono un’illustrazione ufficiale.</small>';
+ // In memoria solo per questo account e questa edizione. Il file offline ha già tutte le tavole.
+ const stored=new Map();
+ const validImage=v=>typeof v==='string'&&/^data:image\/(?:jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(v);
+ let edition=null,loader=null;
+ function loadPictures(version){
+  const pending=new Set(),busy=new Set();
+  let stopped=false,scheduled=false,requests=0;
+  const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(changes=>{
+   for(const {target,isIntersecting} of changes){
+    if(isIntersecting){observer.unobserve(target);enqueue(target)}
+   }
+  },{rootMargin:'180px 0px'}):null;
+  function enqueue(img){
+   if(stopped||!img.isConnected||img.hasAttribute('src'))return;
+   const key=img.dataset.wpic;
+   if(stored.has(key)){img.src=stored.get(key);return}
+   pending.add(img);
+   if(!scheduled){scheduled=true;queueMicrotask(pump)}
+  }
+  function pump(){
+   scheduled=false;
+   if(stopped)return;
+   for(const img of pending)if(!img.isConnected)pending.delete(img);
+   const keys=[...new Set([...pending].map(img=>img.dataset.wpic))].filter(k=>!busy.has(k));
+   while(requests<2&&keys.length)fetchBatch(keys.splice(0,6));
+  }
+  function problem(container,changed){
+   if(container.querySelector('.wkRetry'))return;
+   const button=document.createElement('button');
+   button.className='wkRetry wkControl';
+   button.textContent=changed?'Nuova versione disponibile · Ricarica la wiki':'Riprova a caricare le immagini';
+   button.onclick=()=>{
+    if(changed){reload();return}
+    button.remove();illustrate(container===root?root:dialog);
+   };
+   (container===root?$('#wkContent'):container.querySelector('.wkStage'))?.prepend(button);
+  }
+  async function fetchBatch(keys){
+   requests++;
+   for(const k of keys)busy.add(k);
+   let result,changed=false;
+   try{result=await api.wikiArt(version,keys)}
+   catch(err){
+    if(stopped)return;
+    if(['SESSION','DENIED','PT403','PGRST301','PGRST303'].includes(err.code)){report(err);return}
+    changed=err.code==='PT409';
+   }
+   if(stopped)return;
+   requests--;
+   for(const key of keys){
+    busy.delete(key);
+    const url=result?.[key],ok=validImage(url);
+    if(ok){
+     stored.set(key,url);
+     if(stored.size>48)stored.delete(stored.keys().next().value);
+    }
+    for(const img of pending){
+     if(img.dataset.wpic!==key)continue;
+     pending.delete(img);
+     if(!img.isConnected)continue;
+     if(ok)img.src=url;
+     else problem(dialog.contains(img)?dialog:root,changed);
+    }
+   }
+   pump();
+  }
+  return {
+   watch(img){
+    if(observer&&!img.closest('.wkStage,.wkPanorama'))observer.observe(img);
+    else enqueue(img);
+   },
+   disconnect(){observer?.disconnect()},
+   stop(){stopped=true;observer?.disconnect();pending.clear()}
+  };
+ }
  function illustrate(el){
+  // Quando cambia la pagina o la ricerca, smetti di osservare le vecchie miniature.
+  if(loader&&el!==dialog){loader.disconnect();el=root}
   for(const img of el.querySelectorAll('img[data-wpic]:not([src])')){
    const k=img.dataset.wpic;
    if(img.closest('.wkPrint,.wkThumb'))img.loading='lazy';
    if(Object.hasOwn(portraits,k))img.src=src(portraits[k]);
-   else if(hasArt(k))img.src=data.art[k];
-   else img.remove();
+   else if(!hasArt(k))img.remove();
+   else if(!loader)img.src=data.art[k];
+   else if(stored.has(k))img.src=stored.get(k);
+   else loader.watch(img);
   }
  }
  let data,entries,books,all,sessions,pages,query='',scope='',limit=24,searchFrom='#wiki',lastHash='',returnTo='';
- function reset(){
+ function reset(navigating=false){
+  loader?.stop();loader=null;
+  if(!navigating){stored.clear();edition=null}
   comments.reset();
   if(mode()==='invWikiArt')close();
   if(data)root.replaceChildren();
@@ -42,9 +123,14 @@ window.iniziaWiki=function({root,html,ico,src,norm,modal,close,dialog,mode,comme
   scope=query=lastHash=returnTo='';limit=24;searchFrom='#wiki';
  }
  function start(fresh){
+  const remote=api.type==='cloud';
   if(!Array.isArray(fresh?.entries)||!Array.isArray(fresh.books)||!fresh.art||
-    !Object.values(fresh.art).every(v=>/^data:image\/(?:jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(v))||
+    (remote?typeof fresh.artVersion!=='string'||!fresh.artVersion||!Object.values(fresh.art).every(v=>v===null):!Object.values(fresh.art).every(validImage))||
     ![...fresh.entries,...fresh.books].every(e=>/^[a-z0-9-]+$/.test(e.id)))throw Error('Archivio non valido');
+  if(edition!==fresh.artVersion)stored.clear();
+  edition=fresh.artVersion;
+  loader?.stop();
+  loader=remote?loadPictures(edition):null;
   data=fresh;
   books=new Map(data.books.map(b=>[b.id,b]));
   entries=new Map(data.entries.map(e=>[e.id,e]));

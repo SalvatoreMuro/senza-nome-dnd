@@ -6,7 +6,7 @@ window.iniziaInventario=function({api,ico,html,pic,src,person,member,accounts,do
  const baseTitle=title.startsWith('Prova locale')?'Prova locale · ':'';
  const selectedPage=()=>/^#(?:inventario|wiki)(?:\/|$)/.test(location.hash), active=()=>!root.hidden;
  const comments=window.iniziaCommentiWiki({root,api,user,member,accounts,download,report,pic,html,ico,modal,close,dialog,mode});
- const wiki=window.iniziaWiki({root,html,ico,src,norm,modal,close,dialog,mode,comments});
+ const wiki=window.iniziaWiki({root,html,ico,src,norm,modal,close,dialog,mode,comments,api,report,reload});
  const bags=window.iniziaBagagli({root,api,user,html,pic,member,ico,norm,modal,close,dialog,mode,notify,report,download,blocked,revealSelection});
  let isWiki=false,personal='';
  const categories={tutto:'Tutto',reperti:'Reperti',borse:'Borse',documenti:'Documenti'};
@@ -43,7 +43,7 @@ window.iniziaInventario=function({api,ico,html,pic,src,person,member,accounts,do
  function reset(navigating=false){
   ticket++;loading=false;failed=false;viewer=null;data=null;
   category='tutto';keeper='';query='';selected=null;filtered=[];zoom=1;
-  wiki.reset();bags.reset(navigating);root.replaceChildren();
+  wiki.reset(navigating);bags.reset(navigating);root.replaceChildren();
   if(mode().startsWith('inv'))close();
  }
  function catalog(which='shop'){

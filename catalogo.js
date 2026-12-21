@@ -54,7 +54,8 @@ const icons={
  lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>'
 };
 const ico=name=>'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+icons[name]+'</svg>';
-const pic=(id,cl='')=>id==='dm'?'<span class="dmAvatar" aria-hidden="true"></span>':'<img alt="" class="'+cl+'" draggable="false" src="'+src(id)+'">';
+// Aprendo direttamente la wiki non scaricare anche le carte del catalogo nascosto.
+const pic=(id,cl='')=>id==='dm'?'<span class="dmAvatar" aria-hidden="true"></span>':'<img alt="" class="'+cl+'" draggable="false" '+(typeof id==='number'&&/^#(?:wiki|inventario)(?:\/|$)/.test(location.hash)?'loading="lazy" ':'')+'src="'+src(id)+'">';
 const html=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const pdc=x=>prices.format(x)+' PdC', cost=x=>'<span class="price">'+ico('coin')+pdc(x.price)+'</span>';
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9+]+/g,' ').trim();
